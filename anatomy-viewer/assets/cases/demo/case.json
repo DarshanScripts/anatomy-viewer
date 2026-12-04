@@ -1,0 +1,275 @@
+{
+ "id": "demo",
+ "name": "Demo abdominal CT",
+ "created": "2026-12-04",
+ "file": {
+  "name": "demo-abdomen-ct.nii.gz",
+  "sha256": "dbd3ae6d614d1d7ef3a46925c30c70038ed52da6b37fdd6afdc7b9b71387e3e1",
+  "bytes": 2206612
+ },
+ "scan": {
+  "shape": [
+   122,
+   101,
+   112
+  ],
+  "spacingMm": [
+   3.0,
+   3.0,
+   3.0
+  ],
+  "lengthMm": 336.0,
+  "window": [
+   -160.0,
+   240.0
+  ],
+  "boxApp": [
+   [
+    137.3,
+    -294.9,
+    -198.3
+   ],
+   [
+    -225.7,
+    38.1,
+    101.7
+   ]
+  ],
+  "appToVoxel": [
+   [
+    -0.333333,
+    0.0,
+    0.0,
+    45.752365
+   ],
+   [
+    0.0,
+    0.0,
+    0.333333,
+    66.104484
+   ],
+   [
+    0.0,
+    0.333333,
+    0.0,
+    98.314068
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "volume": {
+   "file": "volume.png",
+   "tiles": [
+    11,
+    11
+   ],
+   "note": "greyscale mosaic, tile k = slice k, x = voxel i, y = voxel j"
+  }
+ },
+ "frame": {
+  "units": "mm",
+  "axes": "X=patient left, Y=superior, Z=anterior",
+  "origin": "stomach centre",
+  "originWorldRas": [
+   -40.7,
+   209.63,
+   389.24
+  ]
+ },
+ "segmentation": "TotalSegmentator v2 (total, 3 mm)",
+ "structures": [
+  {
+   "id": "stomach",
+   "label": "Stomach",
+   "kind": "organ",
+   "volumeMl": 131.3
+  },
+  {
+   "id": "liver",
+   "label": "Liver",
+   "kind": "organ",
+   "volumeMl": 1129.9
+  },
+  {
+   "id": "spleen",
+   "label": "Spleen",
+   "kind": "organ",
+   "volumeMl": 265.4
+  },
+  {
+   "id": "pancreas",
+   "label": "Pancreas",
+   "kind": "organ",
+   "volumeMl": 22.4
+  },
+  {
+   "id": "gallbladder",
+   "label": "Gallbladder",
+   "kind": "organ",
+   "volumeMl": 36.2
+  },
+  {
+   "id": "kidney_left",
+   "label": "Left kidney",
+   "kind": "organ",
+   "volumeMl": 138.3
+  },
+  {
+   "id": "kidney_right",
+   "label": "Right kidney",
+   "kind": "organ",
+   "volumeMl": 191.4
+  },
+  {
+   "id": "adrenals",
+   "label": "Adrenal glands",
+   "kind": "organ",
+   "volumeMl": 10.8
+  },
+  {
+   "id": "duodenum",
+   "label": "Duodenum",
+   "kind": "bowel",
+   "volumeMl": 64.9
+  },
+  {
+   "id": "small_bowel",
+   "label": "Small bowel",
+   "kind": "bowel",
+   "volumeMl": 549.3
+  },
+  {
+   "id": "colon",
+   "label": "Colon",
+   "kind": "bowel",
+   "volumeMl": 1604.6
+  },
+  {
+   "id": "bladder",
+   "label": "Urinary bladder",
+   "kind": "organ",
+   "volumeMl": 478.5
+  },
+  {
+   "id": "lungs",
+   "label": "Lung bases",
+   "kind": "lung",
+   "volumeMl": 113.6
+  },
+  {
+   "id": "aorta",
+   "label": "Aorta",
+   "kind": "vessel",
+   "volumeMl": 49.3
+  },
+  {
+   "id": "ivc",
+   "label": "Inferior vena cava",
+   "kind": "vessel",
+   "volumeMl": 61.8
+  },
+  {
+   "id": "portal",
+   "label": "Portal and splenic vein",
+   "kind": "vessel",
+   "volumeMl": 31.3
+  },
+  {
+   "id": "iliac_vessels",
+   "label": "Iliac vessels",
+   "kind": "vessel",
+   "volumeMl": 108.1
+  },
+  {
+   "id": "spine",
+   "label": "Vertebrae",
+   "kind": "bone",
+   "volumeMl": 416.8
+  },
+  {
+   "id": "ribs",
+   "label": "Ribs and cartilage",
+   "kind": "bone",
+   "volumeMl": 115.4
+  },
+  {
+   "id": "pelvis",
+   "label": "Pelvis and femurs",
+   "kind": "bone",
+   "volumeMl": 1120.8
+  },
+  {
+   "id": "muscles",
+   "label": "Back, psoas and gluteal muscles",
+   "kind": "muscle",
+   "volumeMl": 2678.2
+  }
+ ],
+ "stomachNeighbours": [
+  {
+   "id": "liver",
+   "label": "Liver",
+   "minMm": 0.0
+  },
+  {
+   "id": "colon",
+   "label": "Colon",
+   "minMm": 0.0
+  },
+  {
+   "id": "spleen",
+   "label": "Spleen",
+   "minMm": 2.0
+  },
+  {
+   "id": "duodenum",
+   "label": "Duodenum",
+   "minMm": 2.4
+  },
+  {
+   "id": "pancreas",
+   "label": "Pancreas",
+   "minMm": 3.9
+  },
+  {
+   "id": "aorta",
+   "label": "Aorta",
+   "minMm": 15.9
+  },
+  {
+   "id": "small_bowel",
+   "label": "Small bowel",
+   "minMm": 15.9
+  },
+  {
+   "id": "kidney_left",
+   "label": "Left kidney",
+   "minMm": 24.8
+  },
+  {
+   "id": "lungs",
+   "label": "Lung bases",
+   "minMm": 39.1
+  }
+ ],
+ "fat": {
+  "level": "L3",
+  "slice": 73,
+  "totalFatCm2": 395.7,
+  "visceralFatCm2": 93.1,
+  "subcutaneousFatCm2": 302.7,
+  "waistCm": 116.2
+ },
+ "stomach": {
+  "volumeMl": 131.3,
+  "extentMm": [
+   103.9,
+   92.0,
+   110.0
+  ]
+ }
+}

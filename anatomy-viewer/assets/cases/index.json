@@ -1,0 +1,11 @@
+{
+ "cases": [
+  {
+   "id": "demo",
+   "name": "Demo abdominal CT",
+   "sha256": "dbd3ae6d614d1d7ef3a46925c30c70038ed52da6b37fdd6afdc7b9b71387e3e1",
+   "file": "demo-abdomen-ct.nii.gz",
+   "slices": 112
+  }
+ ]
+}

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f1ee">
+<title>CryoStudio · Cryoablation simulation</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="./vendor/fonts/host-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./vendor/fonts/mona-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./src/styles.css">
+<script src="./vendor/motion/motion.js"></script>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="currentColor"/><ellipse cx="16" cy="17" rx="6.2" ry="7.4" fill="none" stroke="#f2f1ee" stroke-width="1.8"/><path d="M10.2 19 21.8 15" stroke="#9ccfff" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 20 20"><path d="M16 10H4m5-5-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 20 20"><path d="M4 10h12m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 20 20"><path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5M3.5 12v3.5A1.5 1.5 0 0 0 5 17h10a1.5 1.5 0 0 0 1.5-1.5V12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-file" viewBox="0 0 20 20"><path d="M5.5 2.5h6l3.5 3.5v10A1.5 1.5 0 0 1 13.5 17.5h-8A1.5 1.5 0 0 1 4 16V4a1.5 1.5 0 0 1 1.5-1.5ZM11 2.5V6.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3M4 3.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="app" id="app" data-mode="home">
+
+  <!-- ====================================================== STAGE (right) -->
+  <div class="stage">
+    <figure class="bezel" id="bezel">
+      <div class="screen">
+        <canvas id="home-canvas" aria-label="Patient figure" hidden></canvas>
+        <div class="callout" id="callout" hidden><i></i><span>Fundus</span></div>
+
+        <main class="viewport" id="viewport">
+          <div class="state" id="load-state">Loading anatomy</div>
+          <div class="pins" id="pins"></div>
+          <div class="tag" id="sel-label" hidden></div>
+          <div class="tag measure" id="witness-label" hidden></div>
+          <div class="risk-card" id="risk-card" hidden role="tooltip"></div>
+        </main>
+
+        <div class="screen-top">
+          <span class="chip" id="s-title">Demo patient</span>
+          <span class="chip ghost" id="s-bmi">BMI 39.9</span>
+          <button class="btn quiet sm" id="btn-reset"><svg><use href="#i-reset"/></svg>Reset view</button>
+        </div>
+        <span class="screen-hint" id="s-hint">Drag to orbit, scroll to zoom</span>
+      </div>
+    </figure>
+  </div>
+
+  <!-- ====================================================== PANEL (left) -->
+  <aside class="panel" id="panel">
+    <header class="id">
+      <button class="brand" id="logo" aria-label="CryoStudio home"><svg><use href="#mark"/></svg><span><b>CryoStudio</b><small>Gastric cryoablation planner</small></span></button>
+      <button class="btn quiet sm" id="btn-cases" hidden>Cases <span class="count" id="case-count">1</span></button>
+    </header>
+
+    <!-- intro -->
+    <section class="pane" data-pane="home" hidden>
+      <div class="pane-mid">
+        <h1 class="rise" style="--i:0">Plan the <span class="shimmer">freeze</span>. Spare what lies next to it.</h1>
+        <p class="lede rise" style="--i:1">Place a cryoballoon in the gastric fundus of a virtual patient and see how far the cold and the wall pressure reach into neighbouring organs.</p>
+        <div class="cta rise" style="--i:2">
+          <button class="btn primary" id="btn-new">New case<svg><use href="#i-next"/></svg></button>
+          <button class="btn quiet" id="btn-demo">Open demo</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- cases -->
+    <section class="pane" data-pane="cases" hidden>
+      <div class="pane-head rise" style="--i:0">
+        <button class="back" data-to="home"><svg><use href="#i-back"/></svg>Back</button>
+      </div>
+      <h2 class="rise" style="--i:1">Cases</h2>
+      <div class="cases" id="case-list"></div>
+      <label class="btn quiet file rise" style="--i:3"><svg><use href="#i-up"/></svg>Start from a CT<input type="file" id="drop-home" multiple hidden accept=".dcm,.nii,.gz,.png,.jpg,.jpeg,application/dicom"></label>
+    </section>
+
+    <!-- new case -->
+    <form class="pane" data-pane="new" id="newcase" hidden novalidate autocomplete="off">
+      <div class="pane-head rise" style="--i:0">
+        <button class="back" type="button" id="nc-back"><svg><use href="#i-back"/></svg>Back</button>
+        <span class="step-of" id="step-of">Step 1 of 3</span>
+      </div>
+      <div class="progress rise" style="--i:0" aria-hidden="true"><i></i><i></i><i></i></div>
+
+      <div class="step" data-step="0">
+        <h2 class="rise" style="--i:1">Patient</h2>
+        <label class="fld rise" style="--i:2"><span>Name or ID</span><input name="name" placeholder="e.g. Patient 014" maxlength="40"></label>
+        <div class="fld rise" style="--i:3"><span>Sex</span>
+          <div class="seg" data-name="sex"><button type="button" data-v="male" aria-pressed="true">Male</button><button type="button" data-v="female">Female</button></div>
+        </div>
+        <div class="trio rise" style="--i:4">
+          <label class="fld"><span>Age</span><div class="unit"><input name="age" type="number" min="18" max="99" value="46" inputmode="numeric"><em>y</em></div></label>
+          <label class="fld"><span>Height</span><div class="unit"><input name="height" type="number" min="130" max="215" value="166" inputmode="numeric"><em>cm</em></div></label>
+          <label class="fld"><span>Weight</span><div class="unit"><input name="weight" type="number" min="40" max="300" value="110" inputmode="numeric"><em>kg</em></div></label>
+        </div>
+        <div class="bmi rise" style="--i:5"><span>BMI</span><b id="bmi-val">39.9</b><em id="bmi-class">Obesity class II</em></div>
+        <div class="cta rise" style="--i:6"><button class="btn primary" type="submit">Continue<svg><use href="#i-next"/></svg></button></div>
+      </div>
+
+      <div class="step" data-step="1" hidden>
+        <h2 class="rise" style="--i:1">CT scan</h2>
+        <p class="lede rise" style="--i:2">Optional. DICOM series, NIfTI or an image stack. Files are read in this browser and never uploaded.</p>
+        <label class="drop rise" style="--i:3" id="drop-sheet">
+          <input type="file" multiple hidden accept=".dcm,.nii,.gz,.png,.jpg,.jpeg,application/dicom">
+          <svg><use href="#i-up"/></svg><b>Choose files</b><span>or drop them here</span>
+        </label>
+        <label class="link rise" style="--i:4" id="folder-link">Choose a DICOM folder<input type="file" id="folder-sheet" webkitdirectory hidden></label>
+        <div class="file-row" id="ct-file" hidden>
+          <svg><use href="#i-file"/></svg>
+          <div><b id="ct-file-name"></b><span id="ct-file-meta"></span></div>
+          <button type="button" class="link" id="ct-file-remove">Remove</button>
+        </div>
+        <p class="err" id="ct-err" hidden></p>
+        <div class="cta rise" style="--i:5"><button class="btn primary" type="button" id="ct-next">Skip<svg><use href="#i-next"/></svg></button></div>
+      </div>
+
+      <div class="step" data-step="2" hidden>
+        <h2 class="rise" style="--i:1">Review</h2>
+        <dl class="review rise" style="--i:2" id="review"></dl>
+        <div class="cta rise" style="--i:3"><button class="btn primary" type="button" id="btn-start">Open workspace<svg><use href="#i-next"/></svg></button></div>
+      </div>
+    </form>
+
+    <!-- workspace -->
+    <section class="pane work" data-pane="work">
+      <div class="pane-head rise" style="--i:0">
+        <button class="back" id="btn-home"><svg><use href="#i-back"/></svg>CT anatomy</button>
+      </div>
+      <div class="who rise" style="--i:1">
+        <span class="av" id="w-avatar">DP</span>
+        <div><b id="w-name">Demo patient</b><span id="w-meta">Male, 46 · 166 cm · 110 kg</span></div>
+        <span class="bmi-chip"><small>BMI</small><b id="w-bmi">39.9</b></span>
+      </div>
+
+      <div class="group rise" style="--i:2">
+        <div class="seg" id="seg-view" role="group" aria-label="View"><button data-view="anatomy" aria-pressed="true">Anatomy</button><button data-view="cutaway">Cutaway</button><button data-view="inside">Inside</button></div>
+        <div class="sub" id="s-section" hidden>
+          <div class="line"><span>Plane</span><select id="plane" aria-label="Section plane"><option value="balloon">Balloon axis</option><option value="coronal">Coronal</option><option value="sagittal">Sagittal</option><option value="axial">Axial</option></select></div>
+          <label class="line"><span>Offset</span><input type="range" id="pos" min="0" max="1" step="0.01" value="0.5"><output id="o-pos">0 mm</output></label>
+        </div>
+        <div class="sub" id="s-inside" hidden>
+          <div class="seg sm" id="seg-inside"><button data-inside="cardia" aria-pressed="true">Cardia</button><button data-inside="fundus">Fundus</button><button data-inside="antrum">Antrum</button></div>
+        </div>
+      </div>
+
+      <div class="group rise" style="--i:3">
+        <div class="g-head"><h3>Catheter</h3><span id="stage-name">Withdrawn</span></div>
+        <ol class="track" id="steps"></ol>
+        <div class="acts">
+          <button class="btn primary sm" id="btn-deploy">Deploy balloon</button>
+          <button class="btn quiet sm" id="btn-withdraw" hidden>Withdraw</button>
+          <span class="play" id="play" hidden><button class="btn quiet sm" id="btn-pause">Pause</button><button class="btn quiet sm" id="btn-next">Next step</button><button class="btn quiet sm" id="btn-stop">Stop</button></span>
+        </div>
+      </div>
+
+      <div class="group rise" style="--i:4" id="s-cool">
+        <div class="g-head"><h3>Cooling</h3><span class="temp" id="eq-temp">37 °C</span></div>
+        <label class="line"><span>Balloon size</span><input type="range" id="bsize" min="0.8" max="1.3" step="0.01" value="1"><output id="o-bsize">100 %</output></label>
+        <label class="line"><span>Time</span><input type="range" id="time" min="0" max="360" step="1" value="0"><output id="o-time">0 s</output></label>
+        <label class="line"><span>Extra reach</span><input type="range" id="reach" min="0" max="10" step="0.5" value="0"><output id="o-reach">0 mm</output></label>
+        <div class="acts"><button class="btn primary sm" id="btn-cool">Start cooling</button><span class="note" id="nerves"></span></div>
+      </div>
+
+
+      <details class="group organs rise" style="--i:6">
+        <summary><h3>Organs shown</h3><svg><use href="#i-chev"/></svg></summary>
+        <ul id="organ-list"></ul>
+      </details>
+    </section>
+
+    <footer class="foot" id="foot" hidden>
+      <span class="live"><i></i></span>
+      <div><b id="foot-a">Demo patient on screen</b><span id="foot-b">BodyParts3D atlas, MakeHuman body</span></div>
+    </footer>
+  </aside>
+
+  <!-- ====================================================== REPORT (right) -->
+  <aside class="report" id="report" aria-label="Key figures and structures at risk">
+    <section><h4>Key figures</h4><div class="r-figs" id="r-figs"></div></section>
+    <section>
+      <div class="r-risk-head"><h4>At risk</h4>
+        <div class="seg sm" id="seg-risk" role="group" aria-label="Risk shown"><button data-risk="both" aria-pressed="true">Both</button><button data-risk="cold">Cold</button><button data-risk="pressure">Pressure</button><button data-risk="off">Off</button></div>
+      </div>
+      <div class="ramp"><i></i><span>Low</span><span>Moderate</span><span>High</span><span>Severe</span></div>
+      <div id="r-risk"></div>
+    </section>
+  </aside>
+</div>
+
+<div class="tip" id="hover-tip" hidden></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

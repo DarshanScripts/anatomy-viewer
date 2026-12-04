@@ -446,6 +446,55 @@ pocket, pocket_clr = cand[k], float(clr[k])
 print("lumen watertight", lumen.is_watertight, "pocket", np.round(pocket, 1), "clearance", round(pocket_clr, 1),
       "dist from anchor", round(float(np.linalg.norm(pocket - anchor_pt)), 1))
 
+# ---------------------------------------------------------------- conforming cryoballoon (reference pose)
+# Matches the reference slide: the shaft enters through the cardia, a small anchor balloon seats at the
+# junction, and the cryoballoon lies obliquely in the proximal stomach with its equator (the cold line)
+# about 4 cm from the oesophageal entrance. The balloon conforms to the lumen, so for each direction from
+# its centre we store the distance to the lumen wall; the viewer takes min(ellipsoid, wall + indent).
+BAL_A, BAL_R, ANCHOR_RAD = 21.0, 36.0, 7.5
+lumen_app = trimesh.Trimesh(app(lumen.vertices), lumen.faces, process=False)
+anchor_app = app(anchor_pt[None])[0]
+axis_app = app(pocket[None])[0] - anchor_app
+axis_app /= np.linalg.norm(axis_app)
+center_app = anchor_app + axis_app * (ANCHOR_RAD + 1.5 + BAL_A)
+
+
+def quat_from_y(v):
+    """Rotation matrix equal to THREE.Quaternion.setFromUnitVectors((0,1,0), v)."""
+    y = np.array([0.0, 1.0, 0.0])
+    c = float(np.dot(y, v))
+    k = np.cross(y, v)
+    s_ = np.linalg.norm(k)
+    if s_ < 1e-8:
+        return np.eye(3) if c > 0 else np.diag([1.0, -1.0, -1.0])
+    k /= s_
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    ang = math.atan2(s_, c)
+    return np.eye(3) + math.sin(ang) * K + (1 - math.cos(ang)) * K @ K
+
+
+Rb = quat_from_y(axis_app)
+NLAT, NLON = 33, 64
+lat = ((np.arange(NLAT) + 0.5) / NLAT) * math.pi - math.pi / 2
+lon = ((np.arange(NLON) + 0.5) / NLON) * 2 * math.pi - math.pi
+LA, LO = np.meshgrid(lat, lon, indexing="ij")
+local = np.stack([np.cos(LA) * np.cos(LO), np.sin(LA), np.cos(LA) * np.sin(LO)], -1).reshape(-1, 3)
+dirs = local @ Rb.T
+locs, ray_i, _ = lumen_app.ray.intersects_location(np.repeat(center_app[None], len(dirs), 0), dirs, multiple_hits=True)
+wall = np.full(len(dirs), 60.0)
+if len(locs):
+    dist = np.linalg.norm(locs - center_app, axis=1)
+    for r_, d_ in zip(ray_i, dist):
+        if d_ > 0.5 and d_ < wall[r_]:
+            wall[r_] = d_
+wall = wall.reshape(NLAT, NLON)
+# light smoothing so the membrane does not follow single rugal crests
+for _ in range(2):
+    wall = 0.5 * wall + 0.125 * (np.roll(wall, 1, 1) + np.roll(wall, -1, 1) + np.vstack([wall[:1], wall[:-1]]) + np.vstack([wall[1:], wall[-1:]]))
+eq = wall[NLAT // 2]
+print("balloon centre", np.round(center_app, 1), "inside lumen", bool(lumen_app.contains(center_app[None])[0]),
+      "equator wall distance min/median/max", round(float(eq.min()), 1), round(float(np.median(eq)), 1), round(float(eq.max()), 1))
+
 # ---------------------------------------------------------------- illustrative nerve fibres
 # Paths traced on the serosal surface along +grad(d_l) (from lesser toward greater curvature)
 # plus a myenteric-depth network in the fundus/upper body. Each point keeps the index of its
@@ -557,7 +606,8 @@ manifest = {"frame": {"units": "mm", "axes": "X=patient left, Y=superior, Z=ante
                       "fromBp3d": "app = (x - ox, z - oz, -(y - oy))"},
             "structures": [], "landmarks": {}, "nerves": [], "sources": {}}
 
-flip = np.array([0, 2, 1])  # (x,z,-y) is a proper rotation, winding stays valid
+flip = np.array([0, 2, 1])
+wall_tree = cKDTree(app(V))  # serosal stomach surface, for the pressure-risk gap  # (x,z,-y) is a proper rotation, winding stays valid
 for cid, label, group, src, key, target, smooth in CATALOGUE:
     m = meshes[cid]
     if cid == "stomach":
@@ -566,7 +616,10 @@ for cid, label, group, src, key, target, smooth in CATALOGUE:
                               COLORS["nerve"] if group == "nerve" else COLORS["vessel_a"])
     va = app(m.vertices)
     mm = trimesh.Trimesh(va, m.faces, process=False)
-    glb.add(cid, va, m.faces, col, normals=mm.vertex_normals, group=group)
+    gap, near = wall_tree.query(va, distance_upper_bound=40.0)
+    near = np.where(np.isfinite(gap), near, -1).astype(np.float32)
+    gap = np.where(np.isfinite(gap), gap, 99.0).astype(np.float32)
+    glb.add(cid, va, m.faces, col, normals=mm.vertex_normals, group=group, extra={"_NEAR": near, "_GAP": gap})
     manifest["structures"].append({"id": cid, "label": label, "kind": group,
                                    "source": f"BodyParts3D {'3.0' if src == '30' else '4.3'} {key}"})
 
@@ -598,6 +651,10 @@ manifest["landmarks"] = {
     "gej": app(gej[None])[0].round(2).tolist(),
     "pylorus": app(pylorus[None])[0].round(2).tolist(),
     "cardiaRadiusMm": R_CARDIA,
+    "balloon": {"center": center_app.round(2).tolist(), "axis": axis_app.round(5).tolist(),
+                "semiAxesMm": {"radial": BAL_R, "axial": BAL_A}, "anchorRadiusMm": ANCHOR_RAD,
+                "wallTable": {"nLat": NLAT, "nLon": NLON, "mm": wall.round(2).ravel().tolist(),
+                              "layout": "row-major [lat][lon]; lat=asin(y), lon=atan2(z,x) in the balloon frame (y = axis)"}},
     "balloonPocket": {"center": app(pocket[None])[0].round(2).tolist(), "clearanceMm": round(pocket_clr, 2),
                       "anchor": app(anchor_pt[None])[0].round(2).tolist(),
                       "inward": to_app(inward[None])[0].round(4).tolist()},

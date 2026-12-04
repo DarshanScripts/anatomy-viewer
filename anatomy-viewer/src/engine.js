@@ -7,6 +7,7 @@ import { Stomach, STOMACH_BITS } from './stomach.js';
 import { Nerves } from './nerves.js';
 import { Device, STAGES } from './device.js';
 import { XRay, MU } from './xray.js';
+import { tissueTemp, tref, coldScore, levelOf, LETHAL_C, MAX_TIME_S } from './thermal.js';
 
 // Look and section group for every structure in the asset.
 const LOOK = {
@@ -36,6 +37,10 @@ const ORDER = ['stomach', 'oesophagus', 'duodenum', 'liver', 'gallbladder', 'spl
   'a_gastroepiploic_r', 'a_hepatic', 'a_splenic', 'v_splenic', 'v_gastric_l', 'v_portal', 'vagus_l', 'vagus_r', 'skeleton'];
 
 export const VIEWS = ['anatomy', 'xray', 'cutaway', 'inside'];
+// structures checked for cold and pressure risk around the balloon
+const ASSESS = ['liver', 'spleen', 'pancreas', 'diaphragm', 'oesophagus', 'duodenum', 'gallbladder', 'colon_t', 'kidney_l',
+  'adrenal_l', 'aorta', 'ivc', 'coeliac', 'a_gastric_l', 'a_gastric_r', 'a_gastroepiploic_l', 'a_gastroepiploic_r', 'a_hepatic',
+  'a_splenic', 'v_splenic', 'v_gastric_l', 'v_portal'];
 
 export class Engine {
   constructor(container) {
@@ -47,7 +52,8 @@ export class Engine {
     this.section = { plane: 'coronal', fraction: 0.5, flip: false };
     this.xraySettings = { contrast: 'barium', thorax: true, bones: true };
     this.display = { serosalNerves: true, plexus: false, seeThrough: false, labels: true };
-    this.cool = { active: false, t: 0, maxDepth: 2.5, tau: 35, speed: 6, thaw: 0, frost: 0 };
+    this.cool = { active: false, t: 0, peak: 0, speed: 12, thaw: 0, thawing: false };
+    this.riskMode = 'both';
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const r = new THREE.WebGLRenderer({ antialias: true, stencil: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
@@ -139,10 +145,13 @@ export class Engine {
 
   async load(base = './assets/') {
     this.emit('loading', true);
+    // optional map from asset name to a hosted URL (empty when served from this folder)
+    const map = await fetch(base + 'blobs.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const url = (name) => (typeof map[name] === 'string' && map[name].startsWith('/_blob/') ? map[name] : base + name);
     const [manifest, gltf, ctx] = await Promise.all([
       fetch(base + 'manifest.json').then((r) => { if (!r.ok) throw new Error('manifest'); return r.json(); }),
-      new GLTFLoader().loadAsync(base + 'stomach-region.glb'),
-      new GLTFLoader().loadAsync(base + 'xray-context.glb').catch(() => null),
+      new GLTFLoader().loadAsync(url('stomach-region.glb')),
+      new GLTFLoader().loadAsync(url('xray-context.glb')).catch(() => null),
     ]);
     this.manifest = manifest;
     const byId = Object.fromEntries(manifest.structures.map((s) => [s.id, s]));
@@ -159,8 +168,14 @@ export class Engine {
       if (id === 'stomach' || !nodes[id]) continue;
       const info = byId[id];
       const look = lookFor(id, info.kind);
-      const mat = tissue({ ...look.o, clippingPlanes: this.planes, side: look.o.backMucosa || look.hollow ? THREE.DoubleSide : THREE.FrontSide, freeze: id === 'oesophagus' });
       const geo = nodes[id].geometry;
+      const assessed = ASSESS.includes(id);
+      if (assessed) {
+        geo.setAttribute('mech', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
+        geo.setAttribute('dent', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1).setUsage(THREE.DynamicDrawUsage));
+      }
+      const mat = tissue({ ...look.o, clippingPlanes: this.planes, side: look.o.backMucosa || look.hollow ? THREE.DoubleSide : THREE.FrontSide,
+        freeze: id === 'oesophagus', risk: assessed, dent: assessed });
       geo.computeBoundingSphere();
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = id;
@@ -197,10 +212,18 @@ export class Engine {
     this.device.anchorMat.clippingPlanes = this.planes;
     this.scene.add(this.device.group);
     this.device.onChange((s) => {
-      if (s.stage !== 'deployed' && !s.playing) this.stopCooling(true);
-      if (s.stage === 'deployed' && !s.playing) this.sectionThroughBalloon();
+      if (s.stage !== 'deployed' && !s.playing) this.stopCooling();
+      if (s.stage === 'deployed' && !s.playing && this.view === 'cutaway') this.sectionThroughBalloon();
       this.emit('device', s);
     });
+    // thermal field pose: the deployed reference balloon (kept after withdrawal so the lesion stays put)
+    const d = this.device;
+    d.field.set(1, true);
+    shared.uBalRad.value = d.field.texture;
+    shared.uBalloonC.value.copy(d.center);
+    shared.uBalloonInvR.value.copy(d.invR);
+    shared.uBalloonOn.value = 1;
+    this._prepareAssessment();
 
     this._buildXray(ctx);
     this.center = this.stomach.box.getCenter(new THREE.Vector3());
@@ -332,11 +355,18 @@ export class Engine {
     this.camera.near = inside ? 0.4 : 2;
     this.camera.far = inside ? 170 : 4000;
     this.camera.updateProjectionMatrix();
-    this._updatePlane();
+    this.renderer.localClippingEnabled = view === 'cutaway';
     this._applyVisibility();
     if (inside) this.insidePreset('cardia', { instant });
     else if (prev === 'inside' && this._outsidePose && view !== 'xray') this._tweenTo(this._outsidePose.p, this._outsidePose.t, instant);
     else this.resetView(instant);
+    if (view === 'cutaway') {
+      if (this.tween) { this.camera.position.copy(this.tween.p1); this.controls.target.copy(this.tween.t1); }
+      this.section.plane = 'balloon';
+    }
+    this._updatePlane();
+    if (view === 'cutaway' && this.tween) this.camera.position.copy(this.tween.p0);
+    this.emit('section', this.section);
     this.emit('view', view);
   }
 
@@ -380,20 +410,17 @@ export class Engine {
     else if (name === 'fundus') { pos = at(0.32); look = st.fundusCenter.clone(); }
     else { pos = at(0.52); look = new THREE.Vector3(...this.manifest.landmarks.pylorus); }
     const d = this.device;
-    if (d.state.cryo > 0.3) {
-      const B = d.balloon;
+    if (d.state.cryo > 0.3 && name !== 'antrum') {
+      // look back at the balloon and its equator from a station that clears it by 10 mm
       const inBalloon = (p, m) => {
-        const q = p.clone().sub(B.center).applyMatrix3(B.invR);
-        return Math.hypot(q.x / (B.axes.x + m), q.y / (B.axes.y + m), q.z / (B.axes.z + m)) < 1;
+        const q = p.clone().sub(d.center).applyMatrix3(d.invR);
+        const L = q.length() || 1;
+        return L < d.field.radiusAt(q.x / L, q.y / L, q.z / L, 1, true) + m;
       };
-      if (name !== 'antrum') {
-        const patch = this.stomach.contactPatch(B.center, B.invR, B.axes);
-        look = patch ? patch.point.clone().lerp(B.center, 0.25) : B.center.clone();
-        // nearest centreline station that clears the balloon by 10 mm
-        const ok = cl.filter((p) => !inBalloon(p, 10));
-        ok.sort((a, b2) => a.distanceTo(look) - b2.distanceTo(look));
-        if (ok.length) pos = ok[Math.min(ok.length - 1, name === 'fundus' ? 0 : 2)].clone();
-      }
+      look = d.center.clone();
+      const ok = cl.filter((p) => !inBalloon(p, 10));
+      ok.sort((a, b2) => a.distanceTo(look) - b2.distanceTo(look));
+      if (ok.length) pos = ok[Math.min(ok.length - 1, name === 'fundus' ? 0 : 2)].clone();
     }
     const dir = look.clone().sub(pos).normalize();
     this.inside.pos.copy(pos);
@@ -432,11 +459,21 @@ export class Engine {
     if (!this.stomach) return;
     const box = this.stomach.box;
     const { plane, fraction, flip } = this.section;
-    const ax = plane === 'coronal' ? 'z' : plane === 'sagittal' ? 'x' : 'y';
-    const n = new THREE.Vector3(); n[ax] = -1;
+    const n = new THREE.Vector3();
+    const pt = new THREE.Vector3();
+    if (plane === 'balloon' && this.device) {
+      // contains the balloon axis; normal points away from the camera so the near half is removed
+      const ax = this.device.axis, c = this.device.center;
+      const toCam = this.camera.position.clone().sub(c);
+      n.copy(toCam).addScaledVector(ax, -toCam.dot(ax)).normalize().negate();
+      if (n.lengthSq() < 0.5) n.set(0, 0, -1);
+      pt.copy(c).addScaledVector(n, (fraction - 0.5) * 60);
+    } else {
+      const ax = plane === 'coronal' ? 'z' : plane === 'sagittal' ? 'x' : 'y';
+      n[ax] = -1;
+      pt[ax] = THREE.MathUtils.lerp(box.min[ax], box.max[ax], fraction);
+    }
     if (flip) n.negate();
-    const v = THREE.MathUtils.lerp(box.min[ax], box.max[ax], fraction);
-    const pt = new THREE.Vector3(); pt[ax] = v;
     this.plane.setFromNormalAndCoplanarPoint(n, pt);
     if (!on) this.plane.constant = 1e6;
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
@@ -448,69 +485,212 @@ export class Engine {
   // ------------------------------------------------------------ device & cooling
   deviceTo(stage) {
     this.device.goTo(stage, { reducedMotion: this.reducedMotion });
-    if (this.view === 'anatomy' && stage !== 'withdrawn') this.setView('cutaway');
   }
-  // Section through the balloon centre, oriented so the plane also cuts the wall-contact patch
-  // (that is where the ice ball forms).
-  sectionThroughBalloon() {
-    const b = this.stomach.box, B = this.device.balloon;
-    const patch = this.stomach.contactPatch(B.center, B.invR, B.axes);
-    const dir = patch ? patch.point.clone().sub(B.center).normalize() : new THREE.Vector3(0, 1, 0);
-    const opts = [['coronal', 'z'], ['sagittal', 'x'], ['axial', 'y']];
-    // the plane normal should be as perpendicular as possible to the contact direction (coronal preferred)
-    const [plane, ax] = opts.reduce((best, o) => (Math.abs(dir[o[1]]) + (o[0] === 'coronal' ? -0.15 : 0) < Math.abs(dir[best[1]]) + (best[0] === 'coronal' ? -0.15 : 0) ? o : best));
-    const mid = patch ? B.center.clone().lerp(patch.point, 0.5) : B.center;
-    const fraction = THREE.MathUtils.clamp((mid[ax] - b.min[ax]) / (b.max[ax] - b.min[ax]), 0.02, 0.98);
-    this.contactPoint = patch?.point ?? null;
-    this.setSection({ plane, fraction: Math.round(fraction * 100) / 100, flip: false });
-  }
+
+  /** Oblique section containing the balloon axis, facing the camera; offset in mm along its normal. */
+  sectionThroughBalloon() { this.setSection({ plane: 'balloon', fraction: 0.5 }); }
+
   startCooling() {
     if (this.device.stage !== 'deployed' || this.device.playing) return false;
+    if (this.cool.t >= MAX_TIME_S) this.cool.t = 0;
     this.cool.active = true;
     this.cool.thaw = 0;
-    shared.uCooling.value = 1;
+    this.cool.thawing = false;
     this.emit('cooling', this.coolingState());
     return true;
   }
-  stopCooling(silent = false) {
-    if (!this.cool.active && !silent) return;
-    const was = this.cool.active;
+  stopCooling() {
+    if (this.cool.t === 0) return;
     this.cool.active = false;
-    if (was) this.cool.thaw = 1;
+    this.cool.thawing = true;   // cryogen off: tissue rewarms, the lesion stays
     this.emit('cooling', this.coolingState());
+  }
+  /** Scrub the cooling time (seconds). */
+  setCoolTime(t) {
+    if (this.device.stage !== 'deployed') return;
+    this.cool.t = THREE.MathUtils.clamp(t, 0, MAX_TIME_S);
+    this.cool.peak = Math.max(this.cool.peak, this.cool.t);
+    this.cool.thaw = 0;
+    this.cool.thawing = false;
+    this._syncThermal();
+    this.emit('cooling', this.coolingState());
+  }
+  /** Balloon size relative to the reference (0.8 .. 1.3): the wall stretches and neighbours are pressed in. */
+  setBalloonSize(k) {
+    this.device.setSize(k);
+    this._prepareAssessment();
+    this._syncThermal();
+  }
+  get balloonSize() { return this.device.field.size; }
+  setOvershoot(mm) { shared.uOvershoot.value = mm; this._syncThermal(); this.emit('cooling', this.coolingState()); }
+  setRiskMode(mode) {
+    this.riskMode = mode;
+    shared.uRiskMode.value = { off: 0, cold: 1, pressure: 2, both: 3 }[mode];
+    this._syncThermal();
   }
   resetLesion() {
-    this.stopCooling(true);
-    this.cool.t = 0; this.cool.frost = 0; this.cool.thaw = 0;
-    shared.uFreezeDepth.value = 0; shared.uLesionDepth.value = 0; shared.uCooling.value = 0;
-    this.device.uFrost.value = 0;
-    this.device.apply();
-    this.emit('cooling', this.coolingState());
+    this.cool.active = false; this.cool.t = 0; this.cool.peak = 0; this.cool.thaw = 0;
+    this._syncThermal();
   }
-  setCooling(opts) { Object.assign(this.cool, opts); this.emit('cooling', this.coolingState()); }
   coolingState() {
-    const st = this.nerves ? this.nerves.stats() : null;
-    return { active: this.cool.active, t: this.cool.t, depth: shared.uFreezeDepth.value, lesion: shared.uLesionDepth.value,
-      maxDepth: this.cool.maxDepth, speed: this.cool.speed, nerves: st };
+    const c = this.cool;
+    const Te = 37 + (tref(0, c.t) - 37) * (1 - c.thaw);
+    return { active: c.active, t: c.t, peak: c.peak, thawing: c.thawing, equatorT: Te,
+      overshoot: shared.uOvershoot.value, nerves: this._nerveStats };
+  }
+
+  _syncThermal() {
+    const c = this.cool;
+    shared.uCoolT.value = c.t;
+    shared.uPeakT.value = c.peak;
+    shared.uThaw.value = c.thaw;
+    this.device.surfaceT = 37 + (tref(0, c.t) - 37) * (1 - c.thaw);
+    this.device.recolor();
+    this._riskDirty = true;
   }
 
   _stepCooling(dt) {
     const c = this.cool;
     if (c.active) {
-      c.t += dt * c.speed;
-      const D = c.maxDepth * (1 - Math.exp(-c.t / c.tau));
-      shared.uFreezeDepth.value = D;
-      shared.uLesionDepth.value = Math.max(shared.uLesionDepth.value, D);
-      c.frost = Math.min(1, c.frost + dt * c.speed / 25);
-      shared.uCooling.value = 1;
-    } else if (c.thaw > 0) {
-      c.thaw = Math.max(0, c.thaw - dt / 3.5);
-      shared.uFreezeDepth.value *= Math.pow(0.25, dt);
-      c.frost = Math.max(0, c.frost - dt / 3);
-      if (c.thaw === 0) { shared.uFreezeDepth.value = 0; shared.uCooling.value = 0; c.t = 0; }
+      c.t = Math.min(MAX_TIME_S, c.t + dt * c.speed);
+      c.peak = Math.max(c.peak, c.t);
+      if (c.t >= MAX_TIME_S) c.active = false;
+    } else if (c.thawing && c.t > 0) {
+      c.thaw = Math.min(1, c.thaw + dt / 4);   // illustrative rewarming after the cryogen stops
+      if (c.thaw >= 1) { c.t = 0; c.thawing = false; }
     } else return false;
-    this.device.uFrost.value = c.frost;
+    this._syncThermal();
     return true;
+  }
+
+  // ------------------------------------------------------------ risk assessment
+  _prepareAssessment() {
+    const d = this.device;
+    this.band = d.equatorBand();
+    this.assess = [];
+    for (const id of ASSESS) {
+      const s = this.structures.get(id);
+      if (!s) continue;
+      const g = s.meshes[0].geometry;
+      const pos = g.attributes.position.array;
+      const near = g.attributes._near?.array, gap = g.attributes._gap?.array;
+      const idx = [];
+      for (let i = 0; i < pos.length / 3; i++) {
+        const dx = pos[i * 3] - d.center.x, dy = pos[i * 3 + 1] - d.center.y, dz = pos[i * 3 + 2] - d.center.z;
+        if (dx * dx + dy * dy + dz * dz < 85 * 85) idx.push(i);
+      }
+      // closest pair equator band -> organ (static: reference balloon pose)
+      let best = Infinity, bi = -1, bb = -1;
+      for (const i of idx) {
+        for (let k = 0; k < this.band.length; k++) {
+          const p = this.band[k];
+          const dd = (p.x - pos[i * 3]) ** 2 + (p.y - pos[i * 3 + 1]) ** 2 + (p.z - pos[i * 3 + 2]) ** 2;
+          if (dd < best) { best = dd; bi = i; bb = k; }
+        }
+      }
+      if (bi < 0) continue;
+      this.assess.push({ id, label: s.label, geo: g, idx, near, gap, dist: Math.sqrt(best),
+        organPt: new THREE.Vector3(pos[bi * 3], pos[bi * 3 + 1], pos[bi * 3 + 2]), bandPt: this.band[bb].clone() });
+    }
+    this._riskDirty = true;
+  }
+
+  _updateRisk() {
+    this._riskDirty = false;
+    const st = this.stomach, d = this.device;
+    const s = { on: true, c: d.center, invR: d.invR, overshoot: shared.uOvershoot.value };
+    const t = this.cool.t, thaw = this.cool.thaw;
+    const rows = [];
+    for (const a of this.assess) {
+      // pressure: wall pushed outward toward this organ by the inflating balloon
+      const mech = a.geo.attributes.mech, dent = a.geo.attributes.dent;
+      let maxM = 0, maxDent = 0;
+      if (a.near) {
+        const arr = mech.array, da = dent?.array;
+        for (let i = 0; i < arr.length; i++) {
+          const n = a.near[i];
+          if (n < 0) { arr[i] = 0; if (da) da[i] = 0; continue; }
+          const push = st.outerPush(n);
+          // compression = how far the pushed wall goes past the existing gap; approach within 5 mm = low
+          const g = a.gap[i];
+          const comp = push - Math.max(g - 0.5, 0);
+          const m = push > 0.3 ? Math.max(Math.min(comp / 5, 1), g < 5 ? 0.22 * Math.min(push / 2, 1) * (1 - g / 5) : 0) : 0;
+          arr[i] = m;
+          // the organ gives way where the wall would pass into it: it is pressed in by the overlap
+          if (da) { da[i] = Math.max(0, comp) * 0.85; if (da[i] > maxDent) maxDent = da[i]; }
+          if (m > maxM) maxM = m;
+        }
+        mech.needsUpdate = true;
+        if (dent) dent.needsUpdate = true;
+      }
+      // cold: lowest tissue temperature on this organ near the balloon
+      let minT = 37;
+      if (t > 0 && thaw < 1) {
+        const pos = a.geo.attributes.position.array;
+        for (const i of a.idx) {
+          const T = tissueTemp(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], s, d.field, t);
+          if (T < minT) minT = T;
+        }
+        minT = minT + (37 - minT) * thaw;
+      }
+      const cs = this.riskMode === 'pressure' || this.riskMode === 'off' ? 0 : coldScore(minT);
+      const ms = this.riskMode === 'cold' || this.riskMode === 'off' ? 0 : maxM;
+      const score = Math.max(cs, ms);
+      rows.push({ id: a.id, label: a.label, dist: a.dist, minT, pressure: maxM, dentMm: maxDent, cold: coldScore(minT), score, level: levelOf(score) });
+    }
+    rows.sort((x, y) => y.score - x.score || x.dist - y.dist);
+    this.riskRows = rows;
+    this.pins = rows.filter((r) => r.level > 0).slice(0, 6).map((r) => ({ ...r, pt: this.assess.find((a) => a.id === r.id).organPt }));
+    // nerve fibres ablated (peak exposure <= -25 C)
+    const peak = this.cool.peak;
+    this._nerveStats = peak > 0 ? this.nerves.stats((x, y, z) => tissueTemp(x, y, z, s, d.field, peak) <= LETHAL_C) : null;
+    this.emit('risk', { rows, nerves: this._nerveStats });
+  }
+
+  /** Draw the shortest line from the cold equator to a structure and label its length. */
+  showWitness(id) {
+    if (!this.witness) {
+      const mat = new THREE.LineBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true });
+      this.witness = new THREE.Group();
+      this.witness.add(new THREE.Line(new THREE.BufferGeometry(), mat));
+      const dot = new THREE.SphereGeometry(0.9, 12, 8);
+      const dm = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false });
+      this.witness.add(new THREE.Mesh(dot, dm), new THREE.Mesh(dot, dm));
+      this.witness.renderOrder = 20;
+      for (const c of this.witness.children) c.renderOrder = 20;
+      this.scene.add(this.witness);
+    }
+    const a = this.assess.find((x) => x.id === id);
+    this.witnessId = a ? id : null;
+    this.witness.visible = !!a;
+    if (!a) return;
+    this.witness.children[0].geometry.setFromPoints([a.bandPt, a.organPt]);
+    this.witness.children[1].position.copy(a.bandPt);
+    this.witness.children[2].position.copy(a.organPt);
+    this.witnessMid = a.bandPt.clone().lerp(a.organPt, 0.5);
+    this.witnessText = `${a.dist.toFixed(1)} mm`;
+    const s = this.structures.get(id);
+    if (s && !s.visible) this.setVisible(id, true);
+  }
+  /** Screen positions of the risk pins (closest point of each at-risk structure). */
+  pinScreens() {
+    if (!this.pins?.length || this.view === 'inside') return [];
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const out = [];
+    for (const p of this.pins) {
+      const v = p.pt.clone().project(this.camera);
+      if (v.z > 1) continue;
+      out.push({ id: p.id, level: p.level, text: `${p.label.replace(/ \/ .*/, '')} · ${p.dist.toFixed(1)} mm`,
+        x: (v.x * 0.5 + 0.5) * r.width, y: (-v.y * 0.5 + 0.5) * r.height });
+    }
+    return out;
+  }
+  witnessScreen() {
+    if (!this.witnessId || !this.witness?.visible) return null;
+    const p = this.witnessMid.clone().project(this.camera);
+    if (p.z > 1) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: (p.x * 0.5 + 0.5) * r.width, y: (-p.y * 0.5 + 0.5) * r.height, text: this.witnessText };
   }
 
   // ------------------------------------------------------------ picking
@@ -611,6 +791,7 @@ export class Engine {
     let last = performance.now();
     let lastContact = '';
     const tick = (now) => {
+      if (this.paused) { last = now; requestAnimationFrame(tick); return; }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       shared.uTime.value = now / 1000;
@@ -634,15 +815,19 @@ export class Engine {
       if (this.view !== 'inside') this.controls.update();
       const moved = this.device.update(now);
       const c = this.device.contact();
-      const key = c ? `${c.c.x.toFixed(2)},${c.c.y.toFixed(2)},${c.c.z.toFixed(2)},${c.axes.x.toFixed(2)},${c.axes.y.toFixed(2)}` : 'none';
+      const key = c ? c.key : 'none';
       if (key !== lastContact) {
         this.stomach.deform(c);
         this.nerves.followWall();
         lastContact = key;
+        this._riskDirty = true;
       }
-      if (this._stepCooling(dt) || moved) {
+      const cooling = this._stepCooling(dt);
+      this._riskT = (this._riskT ?? 0) + dt;
+      if (this._riskDirty && (this._riskT > 0.2 || !(cooling || moved))) { this._riskT = 0; this._updateRisk(); }
+      if (cooling || moved) {
         this._coolEmit = (this._coolEmit ?? 0) + dt;
-        if (this._coolEmit > 0.15) { this._coolEmit = 0; this.emit('cooling', this.coolingState()); }
+        if (this._coolEmit > 0.1) { this._coolEmit = 0; this.emit('cooling', this.coolingState()); }
       }
       this.render(now);
       this.emit('frame');

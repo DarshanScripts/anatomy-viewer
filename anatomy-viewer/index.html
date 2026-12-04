@@ -1,139 +1,125 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-type="software">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CryoStudio · Stomach anatomy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CryoStudio · Gastric cryoablation planning from CT</title>
+<meta name="description" content="Upload an abdominal CT, get its organs segmented in 3D and see what lies within reach of a gastric cryoballoon.">
+<meta name="theme-color" content="#f4f5f6">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./src/styles.css">
+<link rel="preload" href="./vendor/fonts/host-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./vendor/fonts/mona-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./src/app.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
 </script>
 </head>
 <body>
-<header class="top">
-  <div class="brand">CryoStudio <span>Stomach anatomy</span></div>
-  <nav class="views" aria-label="View">
-    <button data-view="anatomy" aria-pressed="true">Anatomy <kbd>1</kbd></button>
-    <button data-view="xray">X-ray <kbd>2</kbd></button>
-    <button data-view="cutaway">Cutaway <kbd>3</kbd></button>
-    <button data-view="inside">Inside stomach <kbd>4</kbd></button>
-  </nav>
-  <div class="actions">
-    <button id="btn-structures" aria-expanded="false" aria-controls="drawer">Structures</button>
-    <button id="btn-shot">Save PNG</button>
+<a class="skip" href="#hero-title">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 19.5c3.5-1.2 10.5-4.6 14-7" stroke="#2c6be0" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="16" r="3.2" fill="#c8322b"/></symbol>
+  <symbol id="i-up" viewBox="0 0 20 20"><path d="M10 13V3m0 0L6.5 6.5M10 3l3.5 3.5M3.5 12v3.5A1.5 1.5 0 0 0 5 17h10a1.5 1.5 0 0 0 1.5-1.5V12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 20 20"><path d="M16 10H4m5-5-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 20 20"><path d="M4 10h12m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 20 20"><path d="M10 3v10m0 0-3.5-3.5M10 13l3.5-3.5M3.5 15.5h13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<!-- ============================================================ HOME -->
+<div class="home" id="home">
+  <div class="stagewrap" id="stagewrap">
+    <canvas class="figure" id="figure" aria-label="Muscular body with an obese outline, turning slowly; the stomach is highlighted"></canvas>
+    <svg class="leader" id="leader" aria-hidden="true"><path id="leader-path"/><circle id="leader-dot" r="4"/><circle id="leader-ring" r="4"/></svg>
+      <figure class="scope" id="scope" aria-label="Animation: a catheter enters the stomach, the balloon inflates in the fundus and cools">
+      <div class="scope-head"><b>Balloon in the fundus</b><span class="temp" id="scope-temp">37 °C</span></div>
+      <div class="scope-view" id="scope-view"></div>
+      <div class="scope-foot"><span id="scope-phase">Advancing catheter</span><i class="meter"><i id="scope-meter"></i></i></div>
+    </figure>
   </div>
-</header>
+  <div class="loadbar" id="loadbar"><i></i></div>
 
-<main class="work">
-  <section class="stage">
-    <div id="viewport" class="viewport">
-      <div class="overlay tl" id="view-tag"></div>
-      <div class="overlay tr" id="xray-tag" hidden>AP · <b>R</b> is patient right</div>
-      <div class="label" id="sel-label" hidden></div>
-      <div class="tip" id="hover-tip" hidden></div>
-      <div class="state" id="load-state">Loading anatomy…</div>
-      <div class="overlay bl orient" id="orient" aria-hidden="true"></div>
-      <button class="overlay br" id="btn-reset">Reset view</button>
-      <aside id="drawer" class="drawer" hidden>
-        <div class="drawer-head"><h2>Structures</h2><button id="drawer-close">Close</button></div>
-        <ul id="struct-list" class="struct-list"></ul>
-        <div class="sel-tools" id="sel-tools" hidden>
-          <div class="sel-name" id="sel-name"></div>
-          <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="1"></label>
-          <div class="row"><button id="btn-focus">Focus</button><button id="btn-isolate">Isolate</button><button id="btn-restore" hidden>Restore</button></div>
-          <div class="src" id="sel-src"></div>
-        </div>
-      </aside>
-    </div>
-    <div class="strip">
-      <div class="strip-status" id="strip-status">Drag to orbit · scroll to zoom · click an organ to select</div>
-      <div class="strip-play" id="strip-play" hidden>
-        <button id="btn-pause">Pause</button><button id="btn-next">Next</button><button id="btn-stop">Stop</button>
+  <header class="top" data-enter>
+    <a class="brand" href="./" aria-label="CryoStudio home"><svg><use href="#mark"/></svg>CryoStudio</a>
+    <nav class="nav">
+      <a class="link" href="./assets/ct/demo-abdomen-ct.nii.gz" download><svg><use href="#i-dl"/></svg>Demo CT file</a>
+      <a class="link" href="./simulation.html">Balloon simulation</a>
+    </nav>
+  </header>
+
+  <main class="hero">
+    <div class="copy">
+      <h1 id="hero-title" class="enter" style="--i:0">Plan gastric cryoablation on the patient’s own&nbsp;CT</h1>
+      <p class="lede enter" style="--i:1">Upload an abdominal CT. Its organs are segmented, the stomach is found, and you see what lies within reach of a balloon cooled to −40&nbsp;°C.</p>
+      <div class="actions enter" style="--i:2">
+        <label class="btn primary" id="btn-upload" tabindex="0">
+          <svg><use href="#i-up"/></svg>Upload CT scan
+          <input type="file" id="ct-input" accept=".nii,.gz,application/gzip" hidden>
+        </label>
+        <button class="btn ghost" id="btn-demo" type="button">Open the demo CT</button>
+      </div>
+      <p class="hint enter" style="--i:3" id="hint">NIfTI, .nii or .nii.gz. The file is read in this browser and never uploaded.</p>
+      <div class="status" id="status" role="status" aria-live="polite" hidden>
+        <ol id="status-steps"></ol>
+        <p class="err" id="status-err" hidden></p>
       </div>
     </div>
-  </section>
 
-  <aside class="inspector" aria-label="Inspector">
-    <section class="group">
-      <div class="group-head"><h2>Cryocatheter</h2><span class="note">Illustrative device</span></div>
-      <ol class="stages" id="stages"></ol>
-      <div class="row">
-        <button class="primary" id="btn-deploy">Deploy</button>
-        <button id="btn-withdraw" hidden>Withdraw</button>
+    <dl class="facts enter" style="--i:4" id="facts">
+      <div><dt>Structures in the demo CT</dt><dd id="f-structs">21</dd></div>
+      <div><dt>Stomach volume</dt><dd id="f-stomach">131 mL</dd></div>
+      <div><dt>Waist at L3</dt><dd id="f-waist">116 cm</dd></div>
+    </dl>
+
+  </main>
+
+  <p class="credit">Muscles and organs: BodyParts3D, © DBCLS, CC BY-SA 2.1 JP. Body outline: MakeHuman, CC0. Demo CT and segmentation: TotalSegmentator, Apache 2.0.</p>
+</div>
+
+<!-- ============================================================ CT CASE -->
+<div class="case" id="case" hidden>
+  <aside class="rail">
+    <div class="rail-top">
+      <button class="back" id="btn-back" type="button"><svg><use href="#i-back"/></svg>Home</button>
+      <a class="brand sm" href="./" aria-label="CryoStudio home"><svg><use href="#mark"/></svg></a>
+    </div>
+    <h2 id="c-name">Demo abdominal CT</h2>
+    <p class="meta" id="c-meta">112 slices, 3 mm, 336 mm</p>
+
+    <section class="block">
+      <h3>CT slice</h3>
+      <div class="seg" id="c-plane" role="group" aria-label="Slice plane">
+        <button type="button" data-plane="coronal" aria-pressed="true">Coronal</button><button type="button" data-plane="axial" aria-pressed="false">Axial</button><button type="button" data-plane="sagittal" aria-pressed="false">Sagittal</button><button type="button" data-plane="off" aria-pressed="false">Off</button>
       </div>
+      <label class="range"><span class="sr">Slice position</span><input type="range" id="c-slice" min="0" max="1" step="0.002" value="0.5"><output id="c-slice-o">0 mm</output></label>
     </section>
 
-    <section class="group" id="g-cool">
-      <div class="group-head"><h2>Cryoablation</h2><span class="note">Illustrative, not a thermal model</span></div>
-      <p class="hint" id="cool-hint">Deploy the balloon to start cooling.</p>
-      <div class="row">
-        <button class="primary" id="btn-cool" disabled>Start cooling</button>
-        <button id="btn-lesion-reset" disabled>Reset lesion</button>
-      </div>
-      <label class="field">Freeze depth limit <output id="o-depth">2.5 mm</output>
-        <input type="range" id="depth" min="0.5" max="6" step="0.5" value="2.5"></label>
-      <label class="field">Time scale <output id="o-speed">×6</output>
-        <input type="range" id="speed" min="1" max="20" step="1" value="6"></label>
-      <dl class="readout">
-        <div><dt>Cooling time</dt><dd id="r-time">0 s</dd></div>
-        <div><dt>Freeze front</dt><dd id="r-front">–</dd></div>
-        <div><dt>Lesion depth</dt><dd id="r-lesion">–</dd></div>
-        <div><dt>Serosal fibres in zone</dt><dd id="r-ser">–</dd></div>
-        <div><dt>Intramural fibres in zone</dt><dd id="r-myn">–</dd></div>
-      </dl>
-      <details class="ref">
-        <summary>Experimental reference</summary>
-        <p>Masuda et al., Europace 2024 (euae102.082). Porcine thigh muscle in a pulmonary-vein model. Published means ± SD, not a gastric estimate or injury prediction.</p>
-        <table><thead><tr><th>Thickness</th><th>180 s</th><th>360 s</th></tr></thead>
-          <tbody><tr><td>2 mm</td><td>−41.4 ± 4.2 °C</td><td>−44.9 ± 3.2 °C</td></tr>
-          <tr><td>4 mm</td><td>−33.0 ± 4.0 °C</td><td>−39.5 ± 3.9 °C</td></tr>
-          <tr><td>6 mm</td><td>+8.0 ± 8.7 °C</td><td>−6.8 ± 4.1 °C</td></tr></tbody></table>
-      </details>
+    <section class="block">
+      <h3>Next to the stomach</h3>
+      <p class="meta" id="c-stomach">131 mL</p>
+      <ul class="near" id="c-near"></ul>
     </section>
 
-    <section class="group" id="g-section" hidden>
-      <div class="group-head"><h2>Section</h2></div>
-      <label class="field">Plane
-        <select id="plane"><option value="coronal">Coronal</option><option value="sagittal">Sagittal</option><option value="axial">Axial</option></select></label>
-      <label class="field">Position <output id="o-pos">50%</output><input type="range" id="pos" min="0" max="1" step="0.01" value="0.5"></label>
-      <label class="check"><input type="checkbox" id="flip"> Flip side</label>
-      <ul class="legend">
-        <li><i style="background:#c4554b"></i>Muscularis propria</li>
-        <li><i style="background:#efe0cf"></i>Submucosa</li>
-        <li><i style="background:#d87c64"></i>Mucosa and rugae</li>
-        <li><i style="background:#9fd0f5"></i>Frozen tissue, isotherm rings</li>
-      </ul>
+    <section class="block">
+      <h3>Body composition at L3</h3>
+      <dl class="kv" id="c-fat"></dl>
     </section>
 
-    <section class="group" id="g-xray" hidden>
-      <div class="group-head"><h2>Radiograph</h2></div>
-      <label class="field">Stomach contents
-        <select id="contrast"><option value="barium">Barium contrast</option><option value="air">Air</option><option value="none">Empty, no contrast</option></select></label>
-      <label class="check"><input type="checkbox" id="x-thorax" checked> Lung bases and sternum</label>
-      <label class="check"><input type="checkbox" id="x-bones" checked> Ribs and spine</label>
-    </section>
+    <details class="block">
+      <summary><h3>Other structures</h3></summary>
+      <ul class="structs" id="c-structs"></ul>
+    </details>
 
-    <section class="group" id="g-inside" hidden>
-      <div class="group-head"><h2>Endoscopic view</h2></div>
-      <div class="row wrap">
-        <button data-inside="cardia">Cardia and fundus</button>
-        <button data-inside="fundus">Fundus</button>
-        <button data-inside="antrum">Antrum to pylorus</button>
-      </div>
-      <p class="hint">Drag to look around. Scroll or W / S to move.</p>
-    </section>
-
-    <section class="group">
-      <div class="group-head"><h2>Display</h2></div>
-      <label class="check"><input type="checkbox" id="d-nerves" checked> Vagal branches on the serosa</label>
-      <label class="check"><input type="checkbox" id="d-plexus"> Intramural nerve plexus</label>
-      <label class="check"><input type="checkbox" id="d-see"> See-through stomach wall</label>
-    </section>
-
-    <footer class="credit">Anatomy: BodyParts3D © The Database Center for Life Science, CC BY-SA 2.1 JP. Nerve fibres, rugae, wall layers and device are illustrative.</footer>
+    <div class="rail-end">
+      <a class="btn primary wide" id="c-sim" href="./simulation.html?case=demo">Simulate the balloon<svg><use href="#i-next"/></svg></a>
+      <p class="hint">Segmented with TotalSegmentator. For research and planning only.</p>
+    </div>
   </aside>
-</main>
-<script type="module" src="./src/main.js"></script>
+  <main class="stage">
+    <canvas id="ct-canvas" aria-label="3D anatomy segmented from the CT"></canvas>
+    <div class="stage-tip" id="ct-tip" hidden></div>
+    <div class="stage-note" id="ct-note">Drag to orbit, scroll to zoom</div>
+  </main>
+</div>
+
+<script type="module" src="./src/app.js"></script>
 </body>
 </html>

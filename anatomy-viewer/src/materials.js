@@ -1,16 +1,21 @@
 import * as THREE from 'three';
-import { NOISE, FREEZE } from './glsl.js';
+import { NOISE } from './glsl.js';
+import { GLSL as THERMAL, T180, T360 } from './thermal.js';
 
-// Uniforms shared by every tissue, cap and nerve material.
+// Uniforms shared by every tissue, cap, nerve and balloon material.
 export const shared = {
   uTime: { value: 0 },
+  uBalRad: { value: null },
   uBalloonC: { value: new THREE.Vector3() },
   uBalloonInvR: { value: new THREE.Matrix3() },
-  uBalloonAxes: { value: new THREE.Vector3(1, 1, 1) },
   uBalloonOn: { value: 0 },
-  uFreezeDepth: { value: 0 },
-  uLesionDepth: { value: 0 },
-  uCooling: { value: 0 },
+  uCoolT: { value: 0 },      // seconds of cooling now
+  uPeakT: { value: 0 },      // longest cooling reached (lesion)
+  uThaw: { value: 0 },       // 0 frozen field .. 1 back to body temperature
+  uOvershoot: { value: 0 },  // mm the freezing zone is assumed to reach beyond the reference
+  uRiskMode: { value: 3 },   // 0 off, 1 cold, 2 pressure, 3 both
+  uT180: { value: T180 },
+  uT360: { value: T360 },
 };
 
 const col = (c) => (c instanceof THREE.Color ? c : new THREE.Color(c));
@@ -39,7 +44,7 @@ export function tissue(o = {}) {
   const {
     color = '#c77a6a', color2, deep, veinColor = '#7a1a1c', mottle = 0.35, mottleFreq = 0.035,
     veinAmount = 0, veinFreq = 0.05, bump = 0.12, bumpFreq = 0.18, cellBump = 0, cellFreq = 0.5,
-    fibre = null, fibreAmount = 0, mucosa = false, backMucosa = false, freeze = false, rest = false,
+    fibre = null, fibreAmount = 0, mucosa = false, backMucosa = false, freeze = false, rest = false, risk = false, dent = false,
     ...phys
   } = o;
   const m = new THREE.MeshPhysicalMaterial({
@@ -61,8 +66,10 @@ export function tissue(o = {}) {
   const defines = [];
   if (mucosa) defines.push('MUCOSA');
   if (backMucosa) defines.push('BACK_MUCOSA');
-  if (freeze) defines.push('FREEZE');
+  if (freeze) defines.push('THERMAL');
   if (rest) defines.push('USE_REST');
+  if (risk) defines.push('RISK');
+  if (dent) defines.push('DENT');
   m.customProgramCacheKey = () => 'tissue:' + defines.join(',');
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, shared);
@@ -75,8 +82,17 @@ attribute vec3 rest;
 #endif
 #ifdef MUCOSA
 attribute float rugae; attribute vec4 fields; varying float vRug; varying vec4 vFld;
+#endif
+#ifdef RISK
+attribute float mech; varying float vMech;
+#endif
+#ifdef DENT
+attribute float dent;
 #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef DENT
+transformed -= normal * dent; // pressed in by the stretched stomach wall
+#endif
 #ifdef USE_REST
 vOP = rest;
 #else
@@ -84,6 +100,9 @@ vOP = position;
 #endif
 #ifdef MUCOSA
 vRug = rugae; vFld = fields;
+#endif
+#ifdef RISK
+vMech = mech;
 #endif`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
@@ -94,12 +113,15 @@ varying vec3 vOP; varying vec3 vWP;
 #ifdef MUCOSA
 varying float vRug; varying vec4 vFld;
 #endif
+#ifdef RISK
+varying float vMech;
+#endif
 uniform vec3 uColor, uColor2, uDeep, uVeinColor, uFibre;
 uniform float uMottle, uMottleFreq, uVeinAmount, uVeinFreq, uBump, uBumpFreq, uCellBump, uCellFreq, uFibreAmount;
 ${NOISE}
-${FREEZE}
+${THERMAL}
 ${BUMP}
-float tFz = 0.0; float tLs = 0.0; float tRim = 0.0; bool tLining = false;
+float tFz = 0.0; float tLs = 0.0; float tRisk = 0.0; bool tLining = false;
 float heightField(vec3 p, float fw){
   float h = 0.0;
   float f = uBumpFreq;
@@ -147,18 +169,26 @@ float heightField(vec3 p, float fw){
     float cap = pow(clamp(veinNet(vOP * 0.09) * vfade, 0.0, 1.0), 0.8);
     c = mix(c, vec3(0.55, 0.06, 0.07), cap * 0.45);
   }
-#ifdef FREEZE
-  tFz = frozenAt(vWP);
-  tLs = lesionAt(vWP) * (1.0 - uCooling);
-  float rimD = uLesionDepth + 2.5;
-  tRim = (uLesionDepth > 0.01) ? (1.0 - smoothstep(rimD - 1.5, rimD + 0.5, balloonDist(vWP))) * (1.0 - tLs) * (1.0 - uCooling) : 0.0;
-  c = mix(c, vec3(0.62, 0.08, 0.09), tRim * 0.65);               // hyperaemic margin
-  c = mix(c, vec3(0.88, 0.80, 0.76) * (0.92 + 0.12 * snoise(vOP*0.6)), tLs * 0.85); // blanched lesion
-  vec3 frost = vec3(0.86, 0.93, 1.0) * (0.85 + 0.15 * snoise(vOP * 1.7));
-  c = mix(c, frost, tFz);
+#ifdef THERMAL
+  float Tn = tempNow(vWP);
+  tFz = 1.0 - smoothstep(-1.0, 1.0, Tn);
+  tLs = lethalAt(vWP) * (1.0 - tFz);
+  c = mix(c, vec3(0.88, 0.80, 0.76) * (0.92 + 0.12 * snoise(vOP * 0.6)), tLs * 0.8);   // blanched lesion
+  vec3 frost = mix(vec3(0.80, 0.90, 1.0), vec3(0.93, 0.97, 1.0), smoothstep(-5.0, -30.0, Tn));
+  c = mix(c, frost * (0.88 + 0.12 * snoise(vOP * 1.7)), tFz);
+#endif
+#ifdef RISK
+  float rs = riskScore(vWP, vMech);
+  tRisk = rs;
+  c = mix(c, riskRamp(rs), smoothstep(0.02, 0.14, rs) * 0.9);
 #endif
   diffuseColor.rgb *= c;
 }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef RISK
+  // risk areas glow in their ramp colour and breathe slowly, stronger where the risk is higher
+  totalEmissiveRadiance += riskRamp(tRisk) * smoothstep(0.04, 0.3, tRisk) * (0.28 + 0.22 * sin(uTime * 2.4)) * (0.6 + 0.4 * tRisk);
+#endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 if (tLining) roughnessFactor = min(roughnessFactor, 0.32);
 roughnessFactor = mix(roughnessFactor, 0.55 - 0.4 * step(0.6, snoise(vOP*3.1)), tFz);`)
@@ -194,7 +224,8 @@ export function capMaterial(kind, bit) {
     stencilWrite: true, stencilRef: bit, stencilFuncMask: bit, stencilFunc: THREE.EqualStencilFunc,
     stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp,
   });
-  const u = { uA: { value: new THREE.Color(k.a) }, uB: { value: new THREE.Color(k.b) }, uStriate: { value: k.striate } };
+  const organ = !['muscle', 'submucosa', 'mucosa'].includes(kind) ? 1 : 0;
+  const u = { uA: { value: new THREE.Color(k.a) }, uB: { value: new THREE.Color(k.b) }, uStriate: { value: k.striate }, uOrgan: { value: organ } };
   m.customProgramCacheKey = () => 'cap';
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, shared);
@@ -204,30 +235,33 @@ export function capMaterial(kind, bit) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 vWP;
-uniform vec3 uA, uB; uniform float uStriate;
+uniform vec3 uA, uB; uniform float uStriate, uOrgan;
 ${NOISE}
-${FREEZE}`)
+${THERMAL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
   vec3 c = mix(uA, uB, smoothstep(-0.4, 0.6, fbm3(vWP * 0.12)));
   if (uStriate > 0.0) c *= 0.85 + 0.25 * smoothstep(-0.2, 0.8, snoise(vec3(vWP.x*0.15, vWP.y*1.6, vWP.z*0.15)));
   c *= 0.92 + 0.1 * snoise(vWP * 0.9);
-  float d = balloonDist(vWP);
-  float D = uFreezeDepth;
-  if (uBalloonOn > 0.5 && D > 0.01 && d < D + 0.5) {
-    float t = clamp(d / max(D, 0.1), 0.0, 1.0);
-    vec3 ice = mix(vec3(0.55, 0.74, 0.95), vec3(0.92, 0.96, 1.0), t);
-    float rings = 0.0;
-    for (int i = 1; i <= 3; i++) { float r = D * float(i) / 3.0; rings += 1.0 - smoothstep(0.0, 0.18, abs(d - r)); }
-    c = mix(c, ice, (1.0 - smoothstep(D - 0.3, D + 0.4, d)) * 0.88);
-    c = mix(c, vec3(0.12, 0.42, 0.85), clamp(rings, 0.0, 1.0) * 0.8);
+  float T = tempNow(vWP);
+  if (uOrgan > 0.5) {
+    // neighbouring organ cut by the section: show cold injury risk with the risk ramp
+    float rs = (uRiskMode == 1.0 || uRiskMode == 3.0) ? coldScore(T) : 0.0;
+    c = mix(c, riskRamp(rs), smoothstep(0.02, 0.14, rs) * 0.9);
+  } else if (T < 10.0) {
+    // isotherms at 0, -10, -25 (lethal for nerves) and -40 C
+    vec3 ice = mix(vec3(0.62, 0.80, 0.97), vec3(0.20, 0.42, 0.85), smoothstep(0.0, -45.0, T));
+    c = mix(c, ice, (1.0 - smoothstep(-1.0, 1.0, T)) * 0.9);
+    float w = fwidth(T) * 1.2;
+    float ring = 0.0;
+    ring = max(ring, 1.0 - smoothstep(0.0, w, abs(T - 0.0)));
+    ring = max(ring, 1.0 - smoothstep(0.0, w, abs(T + 10.0)));
+    ring = max(ring, 1.0 - smoothstep(0.0, w * 1.6, abs(T + 25.0)));
+    ring = max(ring, 1.0 - smoothstep(0.0, w, abs(T + 40.0)));
+    c = mix(c, vec3(0.04, 0.10, 0.30), ring * 0.85);
   }
-  if (uCooling < 0.5 && uLesionDepth > 0.01) {
-    float ls = 1.0 - smoothstep(uLesionDepth - 0.5, uLesionDepth + 0.4, d);
-    float rim = (1.0 - smoothstep(uLesionDepth + 1.0, uLesionDepth + 3.0, d)) * (1.0 - ls);
-    c = mix(c, vec3(0.62, 0.07, 0.08), rim * 0.6);
-    c = mix(c, vec3(0.86, 0.79, 0.74), ls * 0.85);
-  }
+  float ls = lethalAt(vWP) * step(0.5, uThaw);
+  c = mix(c, vec3(0.86, 0.79, 0.74), ls * 0.85);
   diffuseColor.rgb *= c;
 }`);
   };
@@ -252,12 +286,13 @@ export function nerveMaterial() {
       .replace('#include <common>', `#include <common>
 varying float vAlong; varying vec3 vWP; uniform float uPulse;
 ${NOISE}
-${FREEZE}
+${THERMAL}
 float nAbl = 0.0;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  float fz = frozenAt(vWP);
-  nAbl = max(fz, lesionAt(vWP));
+  float Tn = tempNow(vWP);
+  float fz = 1.0 - smoothstep(-1.0, 1.0, Tn);
+  nAbl = max(1.0 - smoothstep(-27.0, -23.0, Tn), lethalAt(vWP));
   vec3 healthy = vec3(0.98, 0.88, 0.52);
   vec3 dead = vec3(0.30, 0.26, 0.24);
   vec3 c = mix(healthy, dead, nAbl);

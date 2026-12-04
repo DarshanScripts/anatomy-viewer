@@ -50,6 +50,7 @@ export class Stomach {
       geo.setAttribute('position', new THREE.BufferAttribute(rest.slice(), 3).setUsage(THREE.DynamicDrawUsage));
       geo.setAttribute('rest', new THREE.BufferAttribute(rest, 3));
       geo.setIndex(new THREE.BufferAttribute(s.key === 'inner' ? flipped : this.index, 1));
+      if (s.key === 'outer') geo.setAttribute('mech', new THREE.BufferAttribute(new Float32Array(this.n), 1).setUsage(THREE.DynamicDrawUsage));
       if (s.key === 'inner') {
         geo.setAttribute('rugae', new THREE.BufferAttribute(this.R, 1));
         geo.setAttribute('fields', new THREE.BufferAttribute(this.F, 4));
@@ -64,7 +65,7 @@ export class Stomach {
 
     this.serosaMat = tissue({
       color: '#c4705c', color2: '#d98f7a', veinColor: '#8a2026', veinAmount: 0.6, veinFreq: 0.05,
-      mottle: 0.45, bump: 0.05, bumpFreq: 0.25, freeze: true, rest: true,
+      mottle: 0.45, bump: 0.05, bumpFreq: 0.25, freeze: true, rest: true, risk: true,
       roughness: 0.42, clearcoat: 0.85, clearcoatRoughness: 0.14, sheen: 0.3,
     });
     this.mucosaMat = tissue({
@@ -223,81 +224,46 @@ export class Stomach {
   }
 
   /**
-   * Push the wall outward where the balloon (ellipsoid c, R, axes) overlaps the lumen surface.
-   * Returns the maximum indentation in mm.
+   * Push the wall outward where the balloon membrane (radius(dir) around c, frame invR) overlaps the
+   * lumen surface. Fills `disp` and the serosal `mech` attribute (wall stretch, 0..1).
    */
   deform(balloon) {
     const inner = this.shells.inner.rest;
     const D = this.disp;
-    let maxPush = 0;
-    if (!balloon) {
-      D.fill(0);
-    } else {
-      const { c, invR, axes } = balloon;
+    D.fill(0);
+    if (balloon) {
+      const { c, invR, radius } = balloon;
       const e = invR.elements;
       const SOFT = 3.0;
       for (let i = 0; i < this.n; i++) {
         const x = inner[i * 3] - c.x, y = inner[i * 3 + 1] - c.y, z = inner[i * 3 + 2] - c.z;
-        const qx = e[0] * x + e[3] * y + e[6] * z, qy = e[1] * x + e[4] * y + e[7] * z, qz = e[2] * x + e[5] * y + e[8] * z;
-        const sx = qx / axes.x, sy = qy / axes.y, sz = qz / axes.z;
-        const r = Math.hypot(sx, sy, sz);
-        const len = Math.hypot(qx, qy, qz) || 1;
-        const d = (r - 1) * len / Math.max(r, 1e-4);
+        const L = Math.hypot(x, y, z) || 1;
+        if (L > 70) continue;
+        const qx = (e[0] * x + e[3] * y + e[6] * z) / L, qy = (e[1] * x + e[4] * y + e[7] * z) / L, qz = (e[2] * x + e[5] * y + e[8] * z) / L;
+        const d = L - radius(qx, qy, qz);
         let push = 0;
         if (d < 0) push = -d + SOFT / 4;
         else if (d < SOFT) push = ((SOFT - d) * (SOFT - d)) / (4 * SOFT);
-        if (push > 0) {
-          const L = Math.hypot(x, y, z) || 1;
-          D[i * 3] = (x / L) * push; D[i * 3 + 1] = (y / L) * push; D[i * 3 + 2] = (z / L) * push;
-          if (push > maxPush) maxPush = push;
-        } else {
-          D[i * 3] = D[i * 3 + 1] = D[i * 3 + 2] = 0;
-        }
+        if (push > 0) { D[i * 3] = (x / L) * push; D[i * 3 + 1] = (y / L) * push; D[i * 3 + 2] = (z / L) * push; }
       }
     }
     for (const s of Object.values(this.shells)) {
       const pos = s.geo.attributes.position.array;
-      const w = s.weight;
-      for (let i = 0; i < pos.length; i++) pos[i] = s.rest[i] + D[i] * w;
+      for (let i = 0; i < pos.length; i++) pos[i] = s.rest[i] + D[i] * s.weight;
       s.geo.attributes.position.needsUpdate = true;
       s.geo.computeVertexNormals();
       s.geo.computeBoundingSphere();
     }
+    const mech = this.shells.outer.geo.attributes.mech.array;
+    for (let i = 0; i < this.n; i++) mech[i] = Math.min(Math.max((this.outerPush(i) - 0.4) / 3.0, 0), 1);
+    this.shells.outer.geo.attributes.mech.needsUpdate = true;
     this._fillRim(this.rimGeo);
     this.layerRims.forEach((g) => this._fillRim(g));
     this._syncLumen();
-    return maxPush;
   }
 
-  // Penetration of the lumen surface into an ellipsoid; used to size the balloon for contact.
-  maxPenetration(c, invR, axes, sample = 3) {
-    const inner = this.shells.inner.rest;
-    const e = invR.elements;
-    let worst = -Infinity;
-    for (let i = 0; i < this.n; i += sample) {
-      const x = inner[i * 3] - c.x, y = inner[i * 3 + 1] - c.y, z = inner[i * 3 + 2] - c.z;
-      const qx = e[0] * x + e[3] * y + e[6] * z, qy = e[1] * x + e[4] * y + e[7] * z, qz = e[2] * x + e[5] * y + e[8] * z;
-      const sx = qx / axes.x, sy = qy / axes.y, sz = qz / axes.z;
-      const r = Math.hypot(sx, sy, sz);
-      const d = (r - 1) * Math.hypot(qx, qy, qz) / Math.max(r, 1e-4);
-      if (-d > worst) worst = -d;
-    }
-    return worst;
-  }
-
-  /** Centroid and mean outward direction of the lumen surface the ellipsoid presses (or null). */
-  contactPatch(c, invR, axes) {
-    const inner = this.shells.inner.rest;
-    const e = invR.elements;
-    const acc = new THREE.Vector3();
-    let n = 0;
-    for (let i = 0; i < this.n; i++) {
-      const x = inner[i * 3] - c.x, y = inner[i * 3 + 1] - c.y, z = inner[i * 3 + 2] - c.z;
-      const qx = e[0] * x + e[3] * y + e[6] * z, qy = e[1] * x + e[4] * y + e[7] * z, qz = e[2] * x + e[5] * y + e[8] * z;
-      if (Math.hypot(qx / axes.x, qy / axes.y, qz / axes.z) < 1.0) { acc.x += inner[i * 3]; acc.y += inner[i * 3 + 1]; acc.z += inner[i * 3 + 2]; n++; }
-    }
-    return n ? { point: acc.divideScalar(n), count: n } : null;
-  }
+  /** outward displacement (mm) of the serosa at base vertex i */
+  outerPush(i) { return Math.hypot(this.disp[i * 3], this.disp[i * 3 + 1], this.disp[i * 3 + 2]) * this.shells.outer.weight; }
 
   // signed volume of the closed lumen (sign tells the winding for the X-ray pass)
   lumenSign() {

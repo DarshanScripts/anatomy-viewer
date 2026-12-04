@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { nerveMaterial, shared } from './materials.js';
+import { nerveMaterial } from './materials.js';
 
 // Depth of each illustrative fibre population, as a fraction of wall thickness from the serosa.
 const LAYER_DEPTH = { serosa: -0.35, myenteric: 0.45 }; // negative = mm above the surface
@@ -72,22 +72,15 @@ export class Nerves {
     }
   }
 
-  // Share of fibre length inside the frozen / lesion zone (same formula as the shaders).
-  stats() {
-    const u = shared;
-    const c = u.uBalloonC.value, e = u.uBalloonInvR.value.elements, ax = u.uBalloonAxes.value;
-    const depth = Math.max(u.uFreezeDepth.value, u.uLesionDepth.value);
+  /** Share of fibre samples for which `ablated(x, y, z)` is true, per layer: { serosa: [n, total], ... } */
+  stats(ablated) {
     const out = { serosa: [0, 0], myenteric: [0, 0] };
     const D = this.stomach.disp;
     for (const it of this.items) {
       for (let j = 0; j < it.samples.length; j++) {
         const p = it.samples[j], k = it.vi[j] * 3;
-        const x = p.x + D[k] * it.w - c.x, y = p.y + D[k + 1] * it.w - c.y, z = p.z + D[k + 2] * it.w - c.z;
-        const qx = e[0] * x + e[3] * y + e[6] * z, qy = e[1] * x + e[4] * y + e[7] * z, qz = e[2] * x + e[5] * y + e[8] * z;
-        const r = Math.hypot(qx / ax.x, qy / ax.y, qz / ax.z);
-        const d = (r - 1) * Math.hypot(qx, qy, qz) / Math.max(r, 1e-4);
         out[it.layer][1]++;
-        if (depth > 0.01 && d < depth) out[it.layer][0]++;
+        if (ablated(p.x + D[k] * it.w, p.y + D[k + 1] * it.w, p.z + D[k + 2] * it.w)) out[it.layer][0]++;
       }
     }
     return out;

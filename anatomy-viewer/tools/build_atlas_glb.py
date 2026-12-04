@@ -51,6 +51,16 @@ class GLB:
         self.j["nodes"].append(node)
         self.j["scenes"][0]["nodes"].append(len(self.j["nodes"]) - 1)
 
+    def add_points(self, name, verts, normals=None, color=(1, 1, 1)):
+        """A POINTS primitive (glTF mode 0): a point cloud with optional normals."""
+        attrs = {"POSITION": self.acc(verts.astype(np.float32), "VEC3", minmax=True)}
+        if normals is not None:
+            attrs["NORMAL"] = self.acc(normals.astype(np.float32), "VEC3")
+        self.j["materials"].append({"name": name, "pbrMetallicRoughness": {"baseColorFactor": list(color) + [1]}})
+        self.j["meshes"].append({"name": name, "primitives": [{"attributes": attrs, "mode": 0, "material": len(self.j["materials"]) - 1}]})
+        self.j["nodes"].append({"name": name, "mesh": len(self.j["meshes"]) - 1})
+        self.j["scenes"][0]["nodes"].append(len(self.j["nodes"]) - 1)
+
     def write(self, path):
         while len(self.bin) % 4:
             self.bin += b"\0"

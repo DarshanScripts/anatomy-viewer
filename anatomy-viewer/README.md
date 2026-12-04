@@ -1,37 +1,72 @@
-# CryoStudio stomach anatomy viewer
+# CryoStudio
 
-A standalone Three.js workspace for the upper abdomen around the stomach. It shows the stomach
-in four views and simulates an illustrative dual-balloon cryocatheter. A shaft passes down the
-oesophagus through the cardia, an anchor balloon seats at the junction, and a cryoballoon
-inflates against the fundic wall. The balloon then cools, and a freeze front grows through the
-wall and ablates the nerve fibres it reaches.
+Gastric cryoablation planning from a patient's CT. Three pages, all static files with three.js vendored:
 
-Everything runs locally with no network: three.js is vendored and the anatomy ships in `assets/`.
+| Page | What it does |
+|---|---|
+| `index.html` (home) | A muscular body (436 BodyParts3D muscles) drawn as drifting red and blue particles, an obese outline (MakeHuman) as ink strokes, the stomach seen through the body, turning slowly. A leader line runs from the stomach to an inset where a catheter comes down the oesophagus and a balloon inflates in the fundus and cools to −40 °C. **Upload CT scan** or **Open the demo CT**. |
+| `index.html#case=<id>` (CT case) | The anatomy segmented from that CT: 21 structures, the body outline from the same scan, and the scan itself as a coronal, axial or sagittal slice sampled from a 3D texture, with everything in front of it clipped away. Lists the stomach's neighbours by shortest distance and the fat at L3. |
+| `simulation.html` | The balloon simulation (atlas stomach, catheter stages, freeze front, organ risk). Opened from a case with `?case=<id>`. |
 
 ## Run it
 
-The page uses ES modules, so serve the folder over HTTP. Opening `index.html` from disk does not work.
-
 ```bash
 cd anatomy-viewer
-python -m http.server 8080        # or: npx serve .
-# open http://localhost:8080
+python serve.py          # http://localhost:8080 ; start.bat does the same on Windows
 ```
 
-## Views
+`serve.py` is a plain static server plus one endpoint: when TotalSegmentator is installed it segments a CT that is not in
+the library yet, so any abdominal NIfTI can be uploaded. Without it (or on any static host) only scans already turned
+into cases open; the page says how to add one.
 
-| View | What it shows | How |
-|---|---|---|
-| **Anatomy** `1` | Stomach, oesophagus, duodenum, liver, gallbladder, spleen, pancreas, coeliac vessels, vagus trunks. Diaphragm, kidneys, adrenals, colon and skeleton are in Structures. | Procedural PBR tissue shaders (wet clearcoat, sheen, bump, serosal vessels), image-based light plus key and rim lights |
-| **X-ray** `2` | AP radiograph with barium (or air) in the stomach, ribs, spine, lung bases, and the radiopaque catheter and markers. Drag to rotate the C-arm. | A real digitally reconstructed radiograph. Each closed mesh adds `±distance × attenuation` per pixel into a float buffer, so every pixel holds the attenuation summed along its ray. The composite adds film response, unsharp mask, grain and vignette. |
-| **Cutaway** `3` | A section plane (coronal, sagittal or axial, with position and flip). The gastric wall is capped in three layers: muscularis, submucosa, and mucosa with rugae. While cooling, the ice ball and isotherm rings show in the section. | Stencil parity caps, one bit per layer or organ group. Hollow structures (oesophagus, duodenum, vessels) are drawn cut open. |
-| **Inside stomach** `4` | Endoscopic view of the folded lining. Presets: Cardia and fundus, Fundus, Antrum to pylorus. Drag to look around, scroll or W/S to move. | Lumen-side shell, camera-mounted scope light, barrel distortion and scope vignette. Movement is ray-clamped so the camera stays inside the lumen. |
+## From CT to anatomy
 
-Device stages follow PLAN.md: `withdrawn → inserted → anchorInflated → seated → deployed`, with
-Pause, Next and Stop. Deploying from Anatomy switches to Cutaway and moves the section plane
-through the balloon centre. Then **Start cooling** runs the freeze. The readout shows the
-freeze-front depth, the lesion depth, and the share of serosal and intramural fibre length inside the
-zone. **Stop cooling** thaws the tissue and leaves a blanched lesion with a hyperaemic margin.
+```bash
+pip install -r tools/requirements.txt      # nibabel, scikit-image, scipy, trimesh, fast-simplification, matplotlib
+pip install totalsegmentator               # optional: segments new scans (CPU, --fast, about 30 s for a small scan)
+python tools/ct_to_case.py --ct scan.nii.gz --id my-case --name "Patient 014"
+```
+
+`tools/ct_to_case.py` reads the NIfTI with **nibabel**, segments it with **TotalSegmentator** (or takes `--seg`),
+meshes each structure with **scikit-image** marching cubes (smoothed and decimated with trimesh), takes the body
+outline from the CT's own air boundary, and writes `assets/cases/<id>/`:
+
+- `organs.glb`: one mesh per structure, in the app frame (mm; X patient left, Y superior, Z anterior; origin at the stomach's centre)
+- `case.json`: file SHA-256, scan geometry and the app-to-voxel matrix, organ volumes, the stomach's neighbours by shortest distance, waist and subcutaneous and visceral fat at L3
+- `volume.png`: the CT windowed to −160…240 HU and masked to the body, its slices tiled in one greyscale PNG, rebuilt into a 3D texture for the slice planes
+- `preview.png`: axial, coronal and sagittal views through the stomach (matplotlib)
+
+`assets/cases/index.json` lists every case with its file hash; an upload is hashed in the browser (SHA-256) and matched against it.
+
+**The demo CT** (`assets/ct/demo-abdomen-ct.nii.gz`) is TotalSegmentator's example abdominal CT (122 × 101 × 112, 3 mm),
+segmented with TotalSegmentator 2 `--fast`. It covers T11 to the hips, so only the lower part of the stomach is in the
+scan; the fundus, where the balloon sits, is above its top slice. A scan of the whole upper abdomen gives the full stomach.
+
+**The muscular body** is built with `python tools/build_muscles.py --raw <folder of FMA*.stl> --list muscles.json`
+from every leaf under "muscular system" (FMA72954) in BodyParts3D 3.0, merged and decimated, and
+sampled into 150 000 surface points with normals; both go into `assets/muscles.glb` (the points as a glTF POINTS primitive).
+
+## Using the simulation (simulation.html)
+
+One panel on the left, top to bottom:
+
+- **Case and view:** back to Cases, the case name, Anatomy · Cutaway · Inside.
+- **Patient:** BMI, weight and obesity class from the entered data, and the attached CT.
+
+- **View:** Anatomy · Cutaway · Inside (keys 1–3). The X-ray renderer is still in the engine (`setView('xray')`) but is left out of the UI for now.
+- **Catheter:** Deploy runs the stages `withdrawn → inserted → anchorInflated → seated → deployed`: the shaft passes the cardia, the anchor balloon inflates and seats at the junction, and the cryoballoon inflates obliquely in the proximal stomach. Pause, Next and Stop appear while it plays.
+- **Cooling:** Start cooling, or scrub **Time** (0–360 s). **Reach +** (0–10 mm) asks "what if the freezing zone goes further than the reference?". The equator surface temperature is shown, plus the share of nerve fibres that reached −25 °C.
+- **Risk:** Both · Cold · Pressure · Off. Organs are coloured on a Low → Severe ramp where they are at risk. The table lists each nearby structure with its distance to the balloon equator and its lowest temperature; clicking a row (or a pin in the viewport) draws the shortest line from the equator to that structure.
+- **Section** (Cutaway): a plane through the balloon axis by default, or coronal, sagittal or axial, with an offset.
+- **Organs:** visibility of every structure.
+
+### Balloon and temperature model (illustrative)
+
+- The cryoballoon is a conforming membrane: in every direction from its centre its radius is the smaller of an inflating ellipsoid and the lumen wall (+2 mm indentation). Its equator, about 4 cm from the oesophageal entrance, lies against the wall all round, as on the Sedivention reference slide.
+- Tissue temperature at distance *d* from the membrane follows the reference curve measured at the equator (180 s: −40 °C at 2 mm, −33 °C at 4 mm, ~0 °C at 5–6 mm; 360 s: −45 / −40 / −7 °C), weaker away from the equator. Nerves count as ablated at ≤ −25 °C.
+- **Cold risk** = how cold a structure gets (10 °C → none, −25 °C or colder → severe).
+- **Pressure risk** = how far the inflating balloon pushes the stomach wall into a neighbour beyond the gap that already exists (≥ 5 mm compression → severe; approaching within 5 mm → low).
+- The balloon itself is coloured by its surface temperature: deepest blue and most opaque at the equator.
 
 ## Anatomy source and processing
 
@@ -78,14 +113,15 @@ python build_xray_context.py raw ../assets
 
 | PLAN.md command | Engine call |
 |---|---|
-| `set_view` | `setView('anatomy' \| 'xray' \| 'cutaway' \| 'inside')`. PLAN.md's `overview` is `anatomy` here; `xray` is new. |
+| `set_view` | `setView('anatomy' \| 'cutaway' \| 'inside')` (and `'xray'`, not in the UI). PLAN.md's `overview` is `anatomy` here. |
 | `set_camera` | `focus(id)`, `resetView()`, `insidePreset('cardia' \| 'fundus' \| 'antrum')` |
 | `select_structure` | `select(id \| null)` |
 | `set_anatomy` | `setVisible(id, bool)`, `setOpacity(id, 0..1)`, `isolate(id)`, `restore()` |
-| `set_section` | `setSection({ plane, fraction, flip })` |
+| `set_section` | `setSection({ plane: 'balloon' \| 'coronal' \| 'sagittal' \| 'axial', fraction })` |
 | `set_device` | `deviceTo(stage)` |
 | `control_playback` | `device.pause() / resume() / next() / stop()` |
-| — | `startCooling()`, `stopCooling()`, `resetLesion()`, `setCooling({ maxDepth, speed })`, `coolingState()` |
+| — | `startCooling()`, `stopCooling()`, `setCoolTime(s)`, `setOvershoot(mm)`, `resetLesion()`, `coolingState()` |
+| — | `setRiskMode('both' \| 'cold' \| 'pressure' \| 'off')`, `riskRows`, `showWitness(id)` |
 | capture | `snapshot()` returns a PNG data URL of the current frame |
 
 Structure IDs are listed in `assets/manifest.json → structures`.

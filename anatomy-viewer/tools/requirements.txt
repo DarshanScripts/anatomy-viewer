@@ -2,4 +2,9 @@ numpy
 scipy
 trimesh
 rtree
-fast_simplification
+fast-simplification
+nibabel
+scikit-image
+matplotlib
+# optional, segments new CTs (pulls in PyTorch):
+# totalsegmentator

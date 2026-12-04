@@ -22,9 +22,18 @@ neighbours. The fit residuals are in `assets/manifest.json` under `sources.regis
 - **Illustrative, not image-derived:** gastric rugae, wall thickness and layer boundaries,
   the nerve fibre paths, and the balloon pocket. None of these are measured from a patient or the source data.
 
+## Body: MakeHuman
+
+`assets/human.glb` is built by `tools/build_human.py` from the MakeHuman 1.x base mesh and macro targets
+([makehumancommunity/makehuman](https://github.com/makehumancommunity/makehuman)), released under CC0 1.0.
+The abdominal-fat morph is our own illustrative addition.
+
 ## Code
 
 - three.js r187 (MIT), vendored under `vendor/three/`. See `vendor/three/LICENSE`.
+- Motion 15 (MIT), vendored under `vendor/motion/`.
+- Rough.js 4.6 (MIT), vendored under `vendor/rough/`, draws the procedure notes.
+- Host Grotesk and Mona Sans (SIL Open Font License 1.1), vendored under `vendor/fonts/` with their licences.
 - The simplex noise in `src/glsl.js` is the Ashima Arts / Ian McEwan implementation (MIT).
 
 ## Experimental reference
@@ -33,3 +42,11 @@ The table in the Cryoablation panel reproduces six published means ± SD from Ma
 Europace 2024;26(Suppl 1):euae102.082 ([PubMed](https://pubmed.ncbi.nlm.nih.gov/38767127/)).
 The study used porcine thigh muscle in a pulmonary-vein model. The table is not a gastric
 temperature estimate or injury prediction, and it does not drive the animation.
+
+## CT and segmentation
+
+- Demo CT `assets/ct/demo-abdomen-ct.nii.gz`: the example CT from the TotalSegmentator repository
+  (https://github.com/wasserth/TotalSegmentator, Apache 2.0; TotalSegmentator dataset, CC BY 4.0).
+- Segmentation: TotalSegmentator 2 (Wasserthal et al., Radiology: Artificial Intelligence 2023), `total` task, `--fast`.
+- Muscles on the home page: BodyParts3D 3.0, © The Database Center for Life Science, CC BY-SA 2.1 JP, via
+  https://github.com/Kevin-Mattheus-Moerman/BodyParts3D.
