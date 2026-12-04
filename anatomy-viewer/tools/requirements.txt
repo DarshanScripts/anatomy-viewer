@@ -1,0 +1,5 @@
+numpy
+scipy
+trimesh
+rtree
+fast_simplification

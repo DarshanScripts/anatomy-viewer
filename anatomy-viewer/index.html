@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CryoStudio · Stomach anatomy</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./src/styles.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">CryoStudio <span>Stomach anatomy</span></div>
+  <nav class="views" aria-label="View">
+    <button data-view="anatomy" aria-pressed="true">Anatomy <kbd>1</kbd></button>
+    <button data-view="xray">X-ray <kbd>2</kbd></button>
+    <button data-view="cutaway">Cutaway <kbd>3</kbd></button>
+    <button data-view="inside">Inside stomach <kbd>4</kbd></button>
+  </nav>
+  <div class="actions">
+    <button id="btn-structures" aria-expanded="false" aria-controls="drawer">Structures</button>
+    <button id="btn-shot">Save PNG</button>
+  </div>
+</header>
+
+<main class="work">
+  <section class="stage">
+    <div id="viewport" class="viewport">
+      <div class="overlay tl" id="view-tag"></div>
+      <div class="overlay tr" id="xray-tag" hidden>AP · <b>R</b> is patient right</div>
+      <div class="label" id="sel-label" hidden></div>
+      <div class="tip" id="hover-tip" hidden></div>
+      <div class="state" id="load-state">Loading anatomy…</div>
+      <div class="overlay bl orient" id="orient" aria-hidden="true"></div>
+      <button class="overlay br" id="btn-reset">Reset view</button>
+      <aside id="drawer" class="drawer" hidden>
+        <div class="drawer-head"><h2>Structures</h2><button id="drawer-close">Close</button></div>
+        <ul id="struct-list" class="struct-list"></ul>
+        <div class="sel-tools" id="sel-tools" hidden>
+          <div class="sel-name" id="sel-name"></div>
+          <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05" value="1"></label>
+          <div class="row"><button id="btn-focus">Focus</button><button id="btn-isolate">Isolate</button><button id="btn-restore" hidden>Restore</button></div>
+          <div class="src" id="sel-src"></div>
+        </div>
+      </aside>
+    </div>
+    <div class="strip">
+      <div class="strip-status" id="strip-status">Drag to orbit · scroll to zoom · click an organ to select</div>
+      <div class="strip-play" id="strip-play" hidden>
+        <button id="btn-pause">Pause</button><button id="btn-next">Next</button><button id="btn-stop">Stop</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="inspector" aria-label="Inspector">
+    <section class="group">
+      <div class="group-head"><h2>Cryocatheter</h2><span class="note">Illustrative device</span></div>
+      <ol class="stages" id="stages"></ol>
+      <div class="row">
+        <button class="primary" id="btn-deploy">Deploy</button>
+        <button id="btn-withdraw" hidden>Withdraw</button>
+      </div>
+    </section>
+
+    <section class="group" id="g-cool">
+      <div class="group-head"><h2>Cryoablation</h2><span class="note">Illustrative, not a thermal model</span></div>
+      <p class="hint" id="cool-hint">Deploy the balloon to start cooling.</p>
+      <div class="row">
+        <button class="primary" id="btn-cool" disabled>Start cooling</button>
+        <button id="btn-lesion-reset" disabled>Reset lesion</button>
+      </div>
+      <label class="field">Freeze depth limit <output id="o-depth">2.5 mm</output>
+        <input type="range" id="depth" min="0.5" max="6" step="0.5" value="2.5"></label>
+      <label class="field">Time scale <output id="o-speed">×6</output>
+        <input type="range" id="speed" min="1" max="20" step="1" value="6"></label>
+      <dl class="readout">
+        <div><dt>Cooling time</dt><dd id="r-time">0 s</dd></div>
+        <div><dt>Freeze front</dt><dd id="r-front">–</dd></div>
+        <div><dt>Lesion depth</dt><dd id="r-lesion">–</dd></div>
+        <div><dt>Serosal fibres in zone</dt><dd id="r-ser">–</dd></div>
+        <div><dt>Intramural fibres in zone</dt><dd id="r-myn">–</dd></div>
+      </dl>
+      <details class="ref">
+        <summary>Experimental reference</summary>
+        <p>Masuda et al., Europace 2024 (euae102.082). Porcine thigh muscle in a pulmonary-vein model. Published means ± SD, not a gastric estimate or injury prediction.</p>
+        <table><thead><tr><th>Thickness</th><th>180 s</th><th>360 s</th></tr></thead>
+          <tbody><tr><td>2 mm</td><td>−41.4 ± 4.2 °C</td><td>−44.9 ± 3.2 °C</td></tr>
+          <tr><td>4 mm</td><td>−33.0 ± 4.0 °C</td><td>−39.5 ± 3.9 °C</td></tr>
+          <tr><td>6 mm</td><td>+8.0 ± 8.7 °C</td><td>−6.8 ± 4.1 °C</td></tr></tbody></table>
+      </details>
+    </section>
+
+    <section class="group" id="g-section" hidden>
+      <div class="group-head"><h2>Section</h2></div>
+      <label class="field">Plane
+        <select id="plane"><option value="coronal">Coronal</option><option value="sagittal">Sagittal</option><option value="axial">Axial</option></select></label>
+      <label class="field">Position <output id="o-pos">50%</output><input type="range" id="pos" min="0" max="1" step="0.01" value="0.5"></label>
+      <label class="check"><input type="checkbox" id="flip"> Flip side</label>
+      <ul class="legend">
+        <li><i style="background:#c4554b"></i>Muscularis propria</li>
+        <li><i style="background:#efe0cf"></i>Submucosa</li>
+        <li><i style="background:#d87c64"></i>Mucosa and rugae</li>
+        <li><i style="background:#9fd0f5"></i>Frozen tissue, isotherm rings</li>
+      </ul>
+    </section>
+
+    <section class="group" id="g-xray" hidden>
+      <div class="group-head"><h2>Radiograph</h2></div>
+      <label class="field">Stomach contents
+        <select id="contrast"><option value="barium">Barium contrast</option><option value="air">Air</option><option value="none">Empty, no contrast</option></select></label>
+      <label class="check"><input type="checkbox" id="x-thorax" checked> Lung bases and sternum</label>
+      <label class="check"><input type="checkbox" id="x-bones" checked> Ribs and spine</label>
+    </section>
+
+    <section class="group" id="g-inside" hidden>
+      <div class="group-head"><h2>Endoscopic view</h2></div>
+      <div class="row wrap">
+        <button data-inside="cardia">Cardia and fundus</button>
+        <button data-inside="fundus">Fundus</button>
+        <button data-inside="antrum">Antrum to pylorus</button>
+      </div>
+      <p class="hint">Drag to look around. Scroll or W / S to move.</p>
+    </section>
+
+    <section class="group">
+      <div class="group-head"><h2>Display</h2></div>
+      <label class="check"><input type="checkbox" id="d-nerves" checked> Vagal branches on the serosa</label>
+      <label class="check"><input type="checkbox" id="d-plexus"> Intramural nerve plexus</label>
+      <label class="check"><input type="checkbox" id="d-see"> See-through stomach wall</label>
+    </section>
+
+    <footer class="credit">Anatomy: BodyParts3D © The Database Center for Life Science, CC BY-SA 2.1 JP. Nerve fibres, rugae, wall layers and device are illustrative.</footer>
+  </aside>
+</main>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+FJ1895_BP22966_FMA63120_Parenchyma of pancreas.obj
+FJ2629_BP22966_FMA63120_Parenchyma of pancreas.obj
+FJ2561_BP21570_FMA7196_Spleen.obj
+FJ2563_BP22674_FMA7131_Esophagus.obj
+FJ2564_BP22633_FMA7148_Stomach.obj
+FJ2572_BP23966_FMA14546_Transverse colon.obj
+FJ2573_BP24104_FMA7206_Duodenum.obj
+FJ2816_BP23891_FMA13365_Caudate lobe of liver.obj
+FJ2817_BP23957_FMA7202_Gallbladder.obj
+FJ3082_BP23408_FMA71904_Pre-hepatic portal vein.obj
+FJ3131_BP23131_FMA13295_Diaphragm.obj
+FJ3145_BP21596_FMA7205_Left kidney.obj
+FJ3147_BP23801_FMA7204_Right kidney.obj
+FJ3129_BP22924_FMA15630_Left adrenal gland.obj
+FJ3130_BP23803_FMA15629_Right adrenal gland.obj
+FJ3154_BP23555_FMA10037_Tenth thoracic vertebra.obj
+FJ3155_BP23648_FMA10059_Eleventh thoracic vertebra.obj
+FJ3156_BP23373_FMA10081_Twelfth thoracic vertebra.obj
+FJ3157_BP23647_FMA13072_First lumbar vertebra.obj
+FJ3159_BP23671_FMA13073_Second lumbar vertebra.obj
+FJ3225_BP23877_FMA8472_Left tenth rib.obj
+FJ3226_BP22277_FMA8532_Left eleventh rib.obj
+FJ3227_BP22319_FMA8534_Left twelfth rib.obj
+FJ3234_BP22332_FMA8256_Left seventh rib.obj
+FJ3235_BP23684_FMA8310_Left eighth rib.obj
+FJ3236_BP22343_FMA8391_Left ninth rib.obj
+FJ3330_BP22326_FMA8445_Right tenth rib.obj
+FJ3331_BP22303_FMA8531_Right eleventh rib.obj
+FJ3332_BP22528_FMA8533_Right twelfth rib.obj
+FJ3346_BP22330_FMA8229_Right seventh rib.obj
+FJ3347_BP23993_FMA8283_Right eighth rib.obj
+FJ3348_BP23888_FMA8364_Right ninth rib.obj
+FJ3420_BP20232_FMA14773_Splenic artery.obj
+FJ3421_BP23568_FMA14812_Celiac trunk.obj
+FJ3427_BP23707_FMA3784_Descending aorta.obj
+FJ3441_BP23720_FMA10951_Inferior vena cava.obj
+FJ3499_BP21932_FMA14768_Left gastric artery.obj
+FJ3500_BP20528_FMA15399_Left gastric vein.obj
+FJ3501_BP20519_FMA14796_Left gastro-epiploic artery.obj
+FJ3594_BP21662_FMA14776_Right gastric artery.obj
+FJ3596_BP20783_FMA14781_Right gastro-epiploic artery.obj
+FJ3641_BP20220_FMA14331_Splenic vein.obj
+FJ3926_BP29477_FMA18157_Trunk of left vagus nerve.obj
+FJ4024_BP29476_FMA18151_Trunk of right vagus nerve.obj
