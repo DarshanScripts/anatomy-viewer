@@ -15,6 +15,14 @@ const s = (description, extra = {}) => ({ type: 'string', description, ...extra 
 const n = (description, extra = {}) => ({ type: 'number', description, ...extra });
 const obj = (properties = {}, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
+function inRange(value, min, max) {
+  return Number.isFinite(value) && value >= min && value <= max;
+}
+
+function askForValue(message) {
+  return { ok: false, code: 'OUT_OF_RANGE', message };
+}
+
 export function simulationVoice(ui) {
   const { engine } = ui;
   const deployed = () => engine.device.status().stage === 'deployed' && !engine.device.status().playing;
@@ -120,7 +128,14 @@ export function simulationVoice(ui) {
       name: 'freeze',
       description: 'Freeze in one step: deploys the catheter and balloon if needed, sets the balloon size if given, then starts cooling, or jumps to a cooling time if seconds is given (0 to 360).',
       parameters: obj({ seconds: n('Cooling time to show, 0 to 360.', { minimum: 0, maximum: 360 }), balloon_size_percent: n('80 to 130.', { minimum: 80, maximum: 130 }) }),
-      run: async ({ seconds, balloon_size_percent } = {}) => ({ ok: true, ...(await ui.freeze({ seconds, size: balloon_size_percent })) }),
+      run: async ({ seconds, balloon_size_percent } = {}) => {
+        if (seconds !== undefined && !inRange(seconds, 0, 360)) return askForValue('Cooling time must be 0–360 seconds.');
+        if (balloon_size_percent !== undefined && !inRange(balloon_size_percent, 80, 130)) {
+          return askForValue('Use 80–130 percent of the reference balloon size.');
+        }
+        const result = await ui.freeze({ seconds, size: balloon_size_percent });
+        return { ok: result.done, ...result };
+      },
     },
     {
       name: 'set_catheter',
@@ -156,7 +171,8 @@ export function simulationVoice(ui) {
       parameters: obj({ seconds: n('0 to 360.', { minimum: 0, maximum: 360 }) }, ['seconds']),
       run: async ({ seconds }) => {
         if (!deployed()) return notDeployed;
-        engine.setCoolTime(Math.min(360, Math.max(0, seconds)));
+        if (!inRange(seconds, 0, 360)) return askForValue('Cooling time must be 0–360 seconds.');
+        engine.setCoolTime(seconds);
         await frames(4);
         const c = engine.coolingState();
         return { ok: true, timeS: Math.round(c.t), equatorC: Math.round(c.equatorT) };
@@ -168,7 +184,8 @@ export function simulationVoice(ui) {
       parameters: obj({ percent: n('80 to 130.', { minimum: 80, maximum: 130 }) }, ['percent']),
       run: async ({ percent }) => {
         if (!deployed()) return notDeployed;
-        ui.setBalloonSize(Math.min(130, Math.max(80, percent)) / 100);
+        if (!inRange(percent, 80, 130)) return askForValue('Use 80–130 percent of the reference balloon size.');
+        ui.setBalloonSize(percent / 100);
         await frames(6);
         return { ok: true, balloonSizePercent: Math.round(engine.balloonSize * 100), wallPressedInMm: ui.report.summary().maxIndentMm };
       },
@@ -177,7 +194,12 @@ export function simulationVoice(ui) {
       name: 'set_extra_reach',
       description: 'Show what lies within an extra 0 to 10 mm beyond the frozen zone.',
       parameters: obj({ mm: n('0 to 10 in 0.5 steps.', { minimum: 0, maximum: 10 }) }, ['mm']),
-      run: async ({ mm }) => { engine.setOvershoot(Math.round(Math.min(10, Math.max(0, mm)) * 2) / 2); await frames(3); return { ok: true, extraReachMm: engine.coolingState().overshoot }; },
+      run: async ({ mm }) => {
+        if (!inRange(mm, 0, 10)) return askForValue('Extra cooling reach must be 0–10 mm.');
+        engine.setOvershoot(Math.round(mm * 2) / 2);
+        await frames(3);
+        return { ok: true, extraReachMm: engine.coolingState().overshoot };
+      },
     },
     {
       name: 'set_risk_tab',
@@ -260,7 +282,7 @@ Requests and tools
 - "Turn left", "rotate around", "zoom in", "look from below": move_camera.
 - "Highlight the liver", "make the spleen red", "mark the high-risk organs", "show the pressure risks in red": highlight_organs (a group with risk_type for risk requests). "Remove the highlight": highlight_organs with action clear.
 - Risk colours on the page: yellow low, orange moderate, red high, dark red severe. Describe the page only from what tools return; never guess how something looks or say "if".
-- "Make the balloon bigger" set_balloon_size (ask nothing; go up by 10 percent from get_state if no number is given).
+- Balloon size uses 80–130 percent of the reference size. Extra cooling reach uses 0–10 mm. For an unsupported dimension such as a 500 mm balloon, explain the available settings and ask which setting and value the user means before using a tool. Never reinterpret the unit or clamp an explicit value. If asked to make the balloon bigger without a number, use get_state and increase the size by up to 10 percentage points within range.
 - "Show the cutaway", "look inside at the fundus", "hide the liver", "reset the view" use the matching tool.
 - "Where are we?" or "summarise": get_state, then one or two sentences.
 - If a tool returns NOT_DEPLOYED, say the balloon must be deployed first and offer to do it.`;

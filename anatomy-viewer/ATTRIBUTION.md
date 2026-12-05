@@ -36,12 +36,9 @@ The abdominal-fat morph is our own illustrative addition.
 - Host Grotesk and Mona Sans (SIL Open Font License 1.1), vendored under `vendor/fonts/` with their licences.
 - The simplex noise in `src/glsl.js` is the Ashima Arts / Ian McEwan implementation (MIT).
 
-## Experimental reference
+## Simulation and presentation
 
-The table in the Cryoablation panel reproduces six published means ± SD from Masuda et al.,
-Europace 2024;26(Suppl 1):euae102.082 ([PubMed](https://pubmed.ncbi.nlm.nih.gov/38767127/)).
-The study used porcine thigh muscle in a pulmonary-vein model. The table is not a gastric
-temperature estimate or injury prediction, and it does not drive the animation.
+The simulation uses an atlas and illustrative tissue-temperature and pressure models. The pitch contains its own epidemiology references and bundles Reveal.js 5.2.0 under the MIT licence. The demo video includes renders of the BodyParts3D derivatives credited above.
 
 ## CT and segmentation
 

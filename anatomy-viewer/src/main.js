@@ -72,7 +72,7 @@ function showFigure(p) {
   const b = bmiOf(p.height, p.weight);
   if (!Number.isFinite(b)) return;
   home.setPatient({ sex: p.sex, bmi: b });
-  $('#s-title').textContent = p.name || 'New patient';
+  $('#s-title').textContent = 'Atlas simulation';
   $('#s-bmi').textContent = `BMI ${b.toFixed(1)}`;
   $('#foot-a').textContent = `${p.name || 'New patient'} on screen`;
 }

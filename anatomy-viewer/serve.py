@@ -24,6 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
@@ -53,7 +54,8 @@ SESSION = {
     "instructions": "You are the voice assistant in CryoStudio. Use only your tools and report only what they return.",
     "audio": {"input": {"turn_detection": None}, "output": {"voice": "marin"}},
 }
-LOCAL_ORIGINS = ("http://localhost", "http://127.0.0.1", "http://[::1]")
+STATIC_DIRECTORIES = {"assets", "src", "vendor"}
+STATIC_FILES = {"index.html", "simulation.html", "logo.svg"}
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -84,6 +86,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_head(self):
+        root = Path(ROOT).resolve()
+        target = Path(self.translate_path(self.path)).resolve()
+        if target == root:
+            return super().send_head()
+        if target.is_relative_to(root):
+            parts = target.relative_to(root).parts
+            if (parts[0] in STATIC_DIRECTORIES or target.parent == root and target.name in STATIC_FILES):
+                if target.is_file() and all(not part.startswith(".") for part in parts):
+                    return super().send_head()
+        self.send_error(404)
+        return None
+
     def do_GET(self):
         if self.path.startswith("/api/health"):
             return self._json(200, {"segment": CAN_SEGMENT, "voice": bool(OPENAI_KEY), "voiceRoute": True})
@@ -94,7 +109,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def voice_session(self):
         origin = self.headers.get("Origin", "")
-        if origin and not origin.startswith(LOCAL_ORIGINS):
+        origins = {f"http://{host}:{self.server.server_port}" for host in ("localhost", "127.0.0.1")}
+        if origin and origin not in origins:
             return self._err(403, "origin", "Voice is only available on this computer.")
         if not OPENAI_KEY:
             return self._err(503, "no_key", "Voice needs an OpenAI key: set OPENAI_API_KEY and restart serve.py.")

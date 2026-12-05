@@ -39,6 +39,7 @@ export function createVoice({ instructions, tools, pageName, active = () => true
 
   let pc = null, dc = null, track = null, audio = null, ready = null;
   let talking = false, responding = false, pending = 0, state = 'idle';
+  let press = 0, holdingSpace = false;
   syncActive();
   const seenCalls = new Set();
   let navigateAfter = null;
@@ -132,7 +133,9 @@ export function createVoice({ instructions, tools, pageName, active = () => true
 
   async function begin() {
     if (talking) return;
+    const request = ++press;
     try { await connect(); } catch { return; }
+    if (request !== press || !active()) return;
     talking = true;
     if (responding) { send({ type: 'response.cancel' }); send({ type: 'output_audio_buffer.clear' }); }
     send({ type: 'input_audio_buffer.clear' });
@@ -141,6 +144,7 @@ export function createVoice({ instructions, tools, pageName, active = () => true
     setState('listening');
   }
   function end() {
+    press++;
     if (!talking) return;
     talking = false;
     track.enabled = false;
@@ -201,15 +205,31 @@ export function createVoice({ instructions, tools, pageName, active = () => true
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     downAt = performance.now();
+    btn.setPointerCapture(e.pointerId);
     if (talking) { startedHere = false; end(); } else { startedHere = true; begin(); }
   });
-  const release = () => { if (startedHere && talking && performance.now() - downAt > 350) end(); startedHere = false; };
-  btn.addEventListener('pointerup', release);
-  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('pointerup', () => {
+    if (startedHere && performance.now() - downAt > 350) end();
+    startedHere = false;
+  });
+  btn.addEventListener('pointercancel', () => {
+    if (startedHere) end();
+    startedHere = false;
+  });
   btn.addEventListener('click', (e) => { if (e.detail === 0) { if (talking) end(); else begin(); } }); // keyboard activation toggles
   const typing = (t) => t.closest?.('input, textarea, select, [contenteditable="true"]');
-  addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat && active() && !typing(e.target) && !e.target.closest?.('button')) { e.preventDefault(); begin(); } });
-  addEventListener('keyup', (e) => { if (e.code === 'Space' && talking && !typing(e.target)) { e.preventDefault(); end(); } });
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.repeat || !active() || typing(e.target) || e.target.closest?.('button')) return;
+    e.preventDefault();
+    holdingSpace = true;
+    begin();
+  });
+  addEventListener('keyup', (e) => {
+    if (e.code !== 'Space' || !holdingSpace) return;
+    e.preventDefault();
+    holdingSpace = false;
+    end();
+  });
   retry.addEventListener('click', () => { setState('idle'); begin(); });
 
   fetch('./api/health').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((h) => {
