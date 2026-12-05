@@ -123,7 +123,7 @@ svg { width: 18px; height: 18px; flex: none; }
 .meter { position: relative; width: 70px; height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .meter i { position: absolute; inset: 0; background: var(--blue); transform-origin: left; transform: scaleX(0); }
 
-.credit { position: absolute; z-index: 3; left: var(--pad); right: var(--pad); bottom: 12px; font-size: 11px; line-height: 1.4; color: var(--faint); text-align: center; animation: fade 1s both 1.2s; pointer-events: none; }
+.credit { position: absolute; z-index: 3; left: var(--pad); bottom: 10px; max-width: min(500px, 40vw); font-size: 11px; line-height: 1.4; color: var(--faint); text-align: left; animation: fade 1s both 1.2s; pointer-events: none; }
 
 /* ---------------------------------------------------------------- CT case page */
 .case { position: fixed; inset: 0; display: grid; grid-template-columns: 360px 1fr; background: var(--bg); animation: fade .5s var(--ease-enter) both; }
@@ -171,13 +171,19 @@ input[type=range] { width: 100%; accent-color: var(--ink); }
 .stage-note { position: absolute; right: 20px; bottom: 16px; font-size: 13px; color: var(--faint); pointer-events: none; }
 .stage-tip { position: fixed; z-index: 20; padding: 5px 10px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 13px; pointer-events: none; }
 
+/* ---------------------------------------------------------------- voice dock placement */
+body:has(#home:not([hidden])) .voice { left: 56%; }
+body:has(#case:not([hidden])) .voice { left: calc(360px + (100vw - 360px) / 2); }
+body:has(#case:not([hidden])) .stage-note { bottom: 76px; }
+
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 900px) {
   body { overflow: auto; }
   .home { height: auto; min-height: 100dvh; display: flex; flex-direction: column; }
   .stagewrap { position: relative; height: 78vh; order: 2; }
   .leader { display: none; }
-  .credit { position: relative; order: 4; left: auto; right: auto; bottom: auto; padding: 0 var(--pad) 20px; }
+  .credit { position: relative; order: 4; left: auto; right: auto; bottom: auto; max-width: none; padding: 0 var(--pad) 84px; }
+  body:has(#home:not([hidden])) .voice, body:has(#case:not([hidden])) .voice { left: 12px; }
   .top { position: relative; }
   .hero { position: relative; inset: auto; padding: 8px var(--pad) 0; order: 1; overflow: visible; }
   .copy { position: relative; top: auto; translate: none; width: auto; }

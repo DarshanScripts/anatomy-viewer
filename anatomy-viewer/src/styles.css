@@ -327,3 +327,8 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* voice dock: centred on the 3D view, the orbit hint lifted above it */
+.voice { left: calc(var(--panel-w) + (100vw - var(--panel-w) - var(--report-w)) / 2); }
+.screen-hint { bottom: 76px; }
+@media (max-width: 900px) { .voice { left: 50%; } }

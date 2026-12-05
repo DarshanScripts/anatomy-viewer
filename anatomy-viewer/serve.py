@@ -1,10 +1,15 @@
-"""Serve CryoStudio on http://localhost:8080 and segment uploaded CTs that are not in the library yet.
+"""Serve CryoStudio on http://localhost:8080: the pages, CT segmentation and the voice session.
 
   python serve.py [port]
 
-GET  /api/health   -> {"segment": true|false}  (true when TotalSegmentator is installed)
-POST /api/segment  body: the .nii/.nii.gz file, header X-Filename
-                   -> {"id": ..., "name": ...} once tools/ct_to_case.py has built assets/cases/<id>/
+GET  /api/health         -> {"segment": bool, "voice": bool}
+POST /api/segment        body: the .nii/.nii.gz file, header X-Filename
+                         -> {"id": ..., "name": ...} once tools/ct_to_case.py has built assets/cases/<id>/
+POST /api/voice/session  body: the browser's WebRTC SDP offer (Content-Type: application/sdp)
+                         -> the SDP answer from OpenAI Realtime. The API key stays here.
+
+Voice needs an OpenAI key: set OPENAI_API_KEY in the environment, or put OPENAI_API_KEY=... in a .env
+file next to this script or in the repository root (never commit it). OPENAI_REALTIME_MODEL overrides the model (gpt-realtime-2.1).
 """
 import hashlib
 import http.server
@@ -14,11 +19,40 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
+import urllib.request
+import uuid
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
 CAN_SEGMENT = shutil.which("TotalSegmentator") is not None
+
+
+def _env_file():
+    """KEY=value lines from .env next to this script or in the repository root (the closer one wins)."""
+    out = {}
+    for path in (os.path.join(ROOT, "..", ".env"), os.path.join(ROOT, ".env")):
+        if os.path.exists(path):
+            for line in open(path, encoding="utf-8-sig"):
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    out[k.strip()] = v.strip().strip('"').strip("'")
+    return out
+
+
+ENV = {**_env_file(), **os.environ}
+OPENAI_KEY = ENV.get("OPENAI_API_KEY", "")
+REALTIME_MODEL = ENV.get("OPENAI_REALTIME_MODEL", "gpt-realtime-2.1")
+# server-owned session: model, voice and push-to-talk. Each page sends its own instructions and tools.
+SESSION = {
+    "type": "realtime",
+    "model": REALTIME_MODEL,
+    "instructions": "You are the voice assistant in CryoStudio. Use only your tools and report only what they return.",
+    "audio": {"input": {"turn_detection": None}, "output": {"voice": "marin"}},
+}
+LOCAL_ORIGINS = ("http://localhost", "http://127.0.0.1", "http://[::1]")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -35,10 +69,56 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/api/health"):
-            return self._json(200, {"segment": CAN_SEGMENT})
+            return self._json(200, {"segment": CAN_SEGMENT, "voice": bool(OPENAI_KEY)})
         return super().do_GET()
 
+    def _err(self, status, code, message, retryable=False):
+        return self._json(status, {"code": code, "message": message, "retryable": retryable})
+
+    def voice_session(self):
+        origin = self.headers.get("Origin", "")
+        if origin and not origin.startswith(LOCAL_ORIGINS):
+            return self._err(403, "origin", "Voice is only available on this computer.")
+        if not OPENAI_KEY:
+            return self._err(503, "no_key", "Voice needs an OpenAI key: set OPENAI_API_KEY and restart serve.py.")
+        if not self.headers.get("Content-Type", "").startswith("application/sdp"):
+            return self._err(415, "content_type", "Send the SDP offer as application/sdp.")
+        n = int(self.headers.get("Content-Length", 0))
+        if n <= 0 or n > 200_000:
+            return self._err(400, "malformed", "The SDP offer is missing or too large.")
+        sdp = self.rfile.read(n).decode("utf-8", "replace")
+        if not sdp.startswith("v="):
+            return self._err(400, "malformed", "That is not an SDP offer.")
+        boundary = uuid.uuid4().hex
+        parts = [("sdp", sdp, "application/sdp"), ("session", json.dumps(SESSION), "application/json")]
+        body = b"".join(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\nContent-Type: {ct}\r\n\r\n'.encode() + v.encode() + b"\r\n"
+            for k, v, ct in parts) + f"--{boundary}--\r\n".encode()
+        req = urllib.request.Request("https://api.openai.com/v1/realtime/calls", data=body, method="POST", headers={
+            "Authorization": f"Bearer {OPENAI_KEY}", "Content-Type": f"multipart/form-data; boundary={boundary}"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as res:
+                answer = res.read()
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:300]
+            print("voice session failed:", e.code, detail)
+            if e.code == 429:
+                return self._err(429, "rate_limit", "The voice service is busy. Try again in a moment.", True)
+            if e.code in (401, 403, 404):
+                return self._err(503, "no_access", f"The OpenAI key cannot use {REALTIME_MODEL}. Check the key and model access.")
+            return self._err(502, "upstream", "The voice service failed. Try again.", True)
+        except (urllib.error.URLError, TimeoutError) as e:
+            print("voice session failed:", e)
+            return self._err(502, "network", "The voice service could not be reached. Check the internet connection.", True)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/sdp")
+        self.send_header("Content-Length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+
     def do_POST(self):
+        if self.path.startswith("/api/voice/session"):
+            return self.voice_session()
         if not self.path.startswith("/api/segment"):
             return self._json(404, {"error": "Not found."})
         if not CAN_SEGMENT:
@@ -67,5 +147,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"CryoStudio on http://localhost:{PORT}  (segmentation {'on' if CAN_SEGMENT else 'off: pip install totalsegmentator'})")
+    print(f"CryoStudio on http://localhost:{PORT}")
+    print(f"  segmentation {'on' if CAN_SEGMENT else 'off (pip install totalsegmentator)'}")
+    print(f"  voice        {'on, ' + REALTIME_MODEL if OPENAI_KEY else 'off (set OPENAI_API_KEY or add it to .env)'}")
     http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

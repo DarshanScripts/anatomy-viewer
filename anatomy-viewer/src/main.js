@@ -2,6 +2,7 @@ import { Engine } from './engine.js';
 import { STAGES, STAGE_LABEL } from './device.js';
 import { RAMP, levelOf } from './thermal.js';
 import { Report } from './report.js';
+import { simulationVoice } from './voice-sim.js';
 import { Home } from './home.js';
 import { loadScan } from './ct.js';
 import { animate, ticker, segmented, toast } from './ui.js';
@@ -434,8 +435,8 @@ function renderPins() {
   }
   for (const [id, el] of pinEls) if (!seen.has(id)) { if (el.dataset.hover) card.hidden = true; el.remove(); pinEls.delete(id); }
 }
-function select(id) {
-  selectedRow = selectedRow === id ? null : id;
+function select(id, exact = false) {
+  selectedRow = exact ? id : selectedRow === id ? null : id;
   engine.showWitness(selectedRow);
   if (engine.riskRows) renderRisk({ rows: engine.riskRows, nerves: engine._nerveStats });
 }
@@ -483,12 +484,51 @@ window.cryoUI = {
   rows: () => engine.riskRows ?? [],
 };
 
-engine.load('./assets/').then(() => {
+// voice: the same actions, spoken (see voice-sim.js)
+window.cryoVoice = simulationVoice({
+  engine, report, backUrl: back,
+  get caseName() { return $('#w-name').textContent || 'this case'; },
+  getRiskMode: () => riskMode,
+  setRiskMode: (m) => $(`#seg-risk button[data-risk="${m}"]`)?.click(),
+  select: (id, exact) => select(id, exact),
+  setView: (v) => window.cryoUI.setView(v),
+  setInside: (r) => { engine.insidePreset(r); insideSeg.set(r); },
+  setBalloonSize: (k) => window.cryoUI.setBalloonSize(k),
+  freeze: (o) => freeze(o),
+});
+
+/** Deploy if needed, size the balloon, then cool (or jump to a cooling time). Used by voice and by ?run=freeze. */
+async function freeze({ seconds, size } = {}) {
+  const settled = async (stage) => {
+    for (let i = 0; i < 240; i++) { const st = engine.device.status(); if (!st.playing && st.stage === stage) return true; await new Promise((r) => setTimeout(r, 150)); }
+    return false;
+  };
+  if (engine.device.status().stage !== 'deployed') { engine.deviceTo('deployed'); if (!(await settled('deployed'))) return { done: false, message: 'The catheter did not reach the deployed stage.' }; }
+  if (size) window.cryoUI.setBalloonSize(Math.min(130, Math.max(80, size)) / 100);
+  if (seconds != null) engine.setCoolTime(Math.min(360, Math.max(0, seconds))); else if (!engine.cool.active) engine.startCooling();
+  await new Promise((r) => setTimeout(r, 300));
+  const c = engine.coolingState();
+  return { done: true, catheter: 'deployed', balloonSizePercent: Math.round(engine.balloonSize * 100), cooling: c.active, timeS: Math.round(c.t), equatorC: Math.round(c.equatorT) };
+}
+
+const arrival = new URLSearchParams(location.search);
+engine.load('./assets/').then(async () => {
   engine.setXray({});
   engine.setRiskMode('both');
   renderDevice(engine.device.status());
   renderCooling(engine.coolingState());
   report.set({ device: engine.device.status(), cooling: engine.coolingState() });
+  // arriving from the CT page by voice: keep the conversation going and carry out what was asked there
+  if (arrival.get('voice') === '1') window.cryoVoice.resume();
+  const run = arrival.get('run');
+  if (run === 'deploy' || run === 'freeze') {
+    if (engine.view === 'anatomy') window.cryoUI.setView('cutaway');
+    if (run === 'deploy') { engine.deviceTo('deployed'); } else {
+      const r = await freeze({ seconds: arrival.has('t') ? Number(arrival.get('t')) : undefined, size: arrival.has('size') ? Number(arrival.get('size')) : undefined });
+      window.cryoVoice.announce(r.done ? `The balloon is deployed in the fundus and ${r.cooling ? 'cooling has started' : `the freeze is shown at ${r.timeS} seconds`}; the equator is at ${r.equatorC} degrees Celsius.` : r.message);
+    }
+    history.replaceState(null, '', `${location.pathname}?case=${encodeURIComponent(fromCase)}`);
+  }
 }).catch((err) => {
   console.error(err);
   const st = $('#load-state');

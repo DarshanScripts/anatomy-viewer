@@ -19,6 +19,31 @@ python serve.py          # http://localhost:8080 ; start.bat does the same on Wi
 the library yet, so any abdominal NIfTI can be uploaded. Without it (or on any static host) only scans already turned
 into cases open; the page says how to add one.
 
+## Voice
+
+Once a CT case is open, the CT page and the simulation have a **Talk** control at the bottom (hold it, or hold Space, and speak; release to send). The home page has none: voice starts with the patient's anatomy. It uses
+OpenAI `gpt-realtime-2.1` over WebRTC with push-to-talk, as in PLAN.md section 4. The model changes the page only
+through tools that drive the real UI, and answers only with what those tools return.
+
+```bash
+# once: put your key in .env next to serve.py or in the repo root (both are read and git-ignored), or export OPENAI_API_KEY
+echo OPENAI_API_KEY=sk-... > .env
+python serve.py            # prints "voice on, gpt-realtime-2.1"
+```
+
+`serve.py` relays the browser's SDP offer to `https://api.openai.com/v1/realtime/calls` (`POST /api/voice/session`),
+so the key never reaches the browser. Each page then sends its own instructions and tools:
+
+| Page | Say, for example | Tools |
+|---|---|---|
+| CT case | "What's next to the stomach?", "how close is the spleen?", "show the axial slice 20 mm lower", "highlight the liver", "show the bones", "turn left", "start freezing for three minutes" | `get_case_summary`, `distance_to_stomach`, `set_slice`, `focus_organ`, `show_structure`, `move_camera`, `reset_camera`, `start_freezing`, `open_simulation`, `go_home` |
+| Simulation | "Which organs are at high risk?", "what gets too cold?", "how about the spleen?", "freeze", "stop freezing", "insert the catheter", "deploy the balloon", "zoom in", "go to three minutes", "make the balloon 120 percent", "show the cutaway", "look inside at the fundus", "hide the liver" | `get_risk`, `organ_details`, `get_state`, `freeze`, `set_catheter`, `move_camera`, `set_cooling`, `set_cooling_time`, `set_balloon_size`, `set_extra_reach`, `set_risk_tab`, `set_view`, `look_inside`, `set_section`, `show_organ`, `select_organ`, `reset_view`, `open_page` |
+
+`start_freezing` on the CT page opens the simulation, which deploys the balloon, starts cooling and keeps the conversation going (it reconnects the microphone if it was already allowed and says what happened).
+
+Tools can be run without speech from the browser console, e.g. `await cryoVoice.run('get_risk', { min_level: 'high' })`.
+The code is `src/voice.js` (transport, push-to-talk, dock), `src/voice-sim.js` and `src/voice-site.js` (tools).
+
 ## From CT to anatomy
 
 ```bash

@@ -1,6 +1,7 @@
 import { Landing } from './landing.js';
 import { CTView, ESSENTIAL } from './ctview.js';
 import { loadScan } from './ct.js';
+import { siteVoice } from './voice-site.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -237,6 +238,41 @@ const hookTip = () => {
     tip.style.left = `${h.x + 14}px`; tip.style.top = `${h.y + 12}px`;
   };
 };
+// ================================================================== voice (see voice-site.js)
+window.cryoVoice = siteVoice({
+  currentCase: () => (!$('#case').hidden && view?.case) || null,
+  openCase: async (id) => { await openCase(id || RECENT); return (!$('#case').hidden && view?.case) || null; },
+  neighbours: () => view?.case?.stomachNeighbours ?? [],
+  structures: () => (view?.case?.structures ?? []).map((x) => ({ id: x.id, label: x.label, kind: x.kind })),
+  focus: (id) => { view.focus(id); for (const x of near.children) x.classList.toggle('on', x.dataset.id === id); },
+  setVisible: (id, on) => { const cb = $(`#c-structs input[data-id="${id}"]`); if (cb) cb.checked = on; view.setVisible(id, on); },
+  setSlice: (plane, mm) => {
+    setPlane(plane);
+    if (plane === 'off' || mm == null) return plane === 'off' ? null : view.sliceMm;
+    const ax = { axial: 1, coronal: 2, sagittal: 0 }[plane], { lo, hi } = view.box;
+    const f = Math.min(1, Math.max(0, (mm - lo.getComponent(ax)) / (hi.getComponent(ax) - lo.getComponent(ax))));
+    $('#c-slice').value = String(f);
+    view.setPlane(plane, f);
+    sliceOut();
+    return view.sliceMm;
+  },
+  resetCamera: () => view._frame('scan'),
+  simulationUrl: ({ run, t, size } = {}) => {
+    const q = new URLSearchParams({ case: (!$('#case').hidden && view?.case?.id) || RECENT, voice: '1' });
+    if (run) q.set('run', run);
+    if (t != null) q.set('t', String(Math.round(t)));
+    if (size != null) q.set('size', String(Math.round(size)));
+    return `./simulation.html?${q}`;
+  },
+  camera: () => view.camera,
+  controls: () => view.controls,
+  // voice belongs to the anatomy: shown once a CT case is open, not on the home page
+  active: () => !$('#case').hidden,
+  goHome: () => goHome(),
+});
+
+new MutationObserver(() => window.cryoVoice.syncActive()).observe($('#case'), { attributes: true, attributeFilter: ['hidden'] });
+
 // deep link: #case=<id> opens the case page directly
 const deep = location.hash.match(/case=([\w-]+)/);
 if (deep) openCase(deep[1]);
