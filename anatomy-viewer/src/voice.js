@@ -28,7 +28,7 @@ export function createVoice({ instructions, tools, pageName, active = () => true
       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       <span class="voice-label">Talk</span>
     </button>
-    <div class="voice-text"><span class="voice-status" id="voice-status" aria-live="polite">${STATES.idle}</span><span class="voice-said" hidden></span></div>
+    <div class="voice-text"><span class="voice-status" id="voice-status" aria-live="polite">${STATES.idle}</span><div class="voice-said" role="region" aria-label="Last reply" hidden></div></div>
     <button class="voice-retry" type="button" hidden>Retry voice</button>`;
   document.body.append(dock);
   const syncActive = () => { dock.hidden = !active(); if (dock.hidden && talking) end(); };
@@ -51,10 +51,21 @@ export function createVoice({ instructions, tools, pageName, active = () => true
     btn.querySelector('.voice-label').textContent = s === 'listening' ? 'Release' : 'Talk';
     retry.hidden = s !== 'unavailable';
   }
+  // the reply scrolls once it runs past three lines; edge fades show there is more above or below
+  const edges = () => {
+    const { scrollTop: t, scrollHeight: h, clientHeight: c } = saidEl;
+    const over = h - c > 1;
+    saidEl.classList.toggle('more-up', over && t > 1);
+    saidEl.classList.toggle('more-down', over && t < h - c - 1);
+    saidEl.tabIndex = over ? 0 : -1; // reachable by keyboard only when there is something to scroll
+  };
+  saidEl.addEventListener('scroll', edges, { passive: true });
   function say(text) {
     if (!text) { saidEl.hidden = true; return; }
     saidEl.textContent = text;
     saidEl.hidden = false;
+    saidEl.scrollTop = 0;
+    edges();
   }
   const log = []; // last events sent, for tests
   const send = (ev) => { log.push(ev); if (log.length > 60) log.shift(); if (dc?.readyState === 'open') dc.send(JSON.stringify(ev)); };

@@ -14,7 +14,22 @@
 .voice-btn:focus-visible { outline: 2px solid #2c6be0; outline-offset: 3px; }
 .voice-text { min-width: 0; display: flex; flex-direction: column; }
 .voice-status { color: #6b6f76; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.voice-said { color: #151413; font-weight: 450; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.voice-said { --fade: 14px; color: #151413; font-weight: 450; max-height: calc(3 * 1.35em); overflow-y: auto; overscroll-behavior: contain;
+  margin-right: -10px; padding-right: 10px; scroll-behavior: smooth; outline: none; border-radius: 6px; }
+/* Chromium ignores ::-webkit-scrollbar once scrollbar-color is set, so the standard properties are for Firefox only */
+@supports (-moz-appearance: none) { .voice-said { scrollbar-width: thin; scrollbar-color: rgba(21, 20, 19, .22) transparent; } }
+.voice-said::-webkit-scrollbar-button { display: none; height: 0; }
+.voice-said::-webkit-scrollbar { width: 10px; }
+.voice-said::-webkit-scrollbar-track { background: transparent; margin: 4px 0; }
+.voice-said::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background: rgba(21, 20, 19, .18) padding-box; }
+.voice-said:hover::-webkit-scrollbar-thumb { background-color: rgba(21, 20, 19, .34); }
+.voice-said::-webkit-scrollbar-thumb:active { background-color: rgba(21, 20, 19, .5); }
+.voice-said.more-down { mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent); }
+.voice-said.more-up { mask-image: linear-gradient(transparent, #000 var(--fade)); }
+.voice-said.more-up.more-down { mask-image: linear-gradient(transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+.voice-said:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2c6be0; }
+/* with a reply showing the dock is a soft card rather than a pill, so three lines sit comfortably */
+.voice:has(.voice-said:not([hidden])) { border-radius: 26px; padding-block: 10px; padding-right: 20px; transition: border-radius .25s cubic-bezier(.22, 1, .36, 1); }
 .voice-retry { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: #f2f1ee; color: #151413; font: 600 13px inherit; font-family: inherit; cursor: pointer; }
 .voice-retry:hover { background: #e8e6e1; }
 
