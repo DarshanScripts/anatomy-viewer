@@ -239,7 +239,7 @@ window.cryoVoice = siteVoice({
   openCase: async (id) => { await openCase(id || RECENT); return (!$('#case').hidden && view?.case) || null; },
   neighbours: () => view?.case?.stomachNeighbours ?? [],
   structures: () => (view?.case?.structures ?? []).map((x) => ({ id: x.id, label: x.label, kind: x.kind })),
-  focus: (id) => { view.focus(id); for (const x of near.children) x.classList.toggle('on', x.dataset.id === id); },
+  focus: (id) => { view.spotlight(id); for (const x of near.children) x.classList.toggle('on', x.dataset.id === id); },
   setVisible: (id, on) => { const cb = $(`#c-structs input[data-id="${id}"]`); if (cb) cb.checked = on; view.setVisible(id, on); },
   setSlice: (plane, mm) => {
     setPlane(plane);

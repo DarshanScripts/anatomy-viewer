@@ -66,7 +66,7 @@ export function siteVoice(ui) {
     },
     {
       name: 'focus_organ',
-      description: 'Highlight one organ next to the stomach (everything else fades), or pass an empty name to show all again.',
+      description: 'Highlight one organ: the camera glides to it, it glows softly in red and everything else fades. Pass an empty name to show all again.',
       parameters: obj({ organ: s('Organ name, or empty.') }, ['organ']),
       run: async ({ organ }) => {
         const miss = needCase(); if (miss) return miss;

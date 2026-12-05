@@ -199,7 +199,7 @@ export function simulationVoice(ui) {
     },
     {
       name: 'highlight_organs',
-      description: 'Highlight organs in a colour on the page: the organ is tinted and pulses in the 3D view, and its risk row and ring are outlined in that colour. Name organs, or pick a group from the current risk (at_risk = moderate or worse, high_risk, severe_risk). action clear removes highlights (all of them when no organs are named).',
+      description: 'Highlight organs in a colour on the page: the camera glides to them, they are tinted and glow softly in the 3D view, and its risk row and ring are outlined in that colour. Name organs, or pick a group from the current risk (at_risk = moderate or worse, high_risk, severe_risk). action clear removes highlights (all of them when no organs are named).',
       parameters: obj({
         organs: { type: 'array', items: s('Organ name.'), description: 'Organs to highlight or clear.' },
         group: s('Instead of names: organs from the current risk table.', { enum: ['at_risk', 'high_risk', 'severe_risk'] }),
@@ -225,7 +225,7 @@ export function simulationVoice(ui) {
         const done = engine.highlight([...new Set(pick)], HL[color]);
         await frames(2);
         return { ok: true, highlighted: done.map(label), color, notFound: missing,
-          shown: `Tinted ${color} and pulsing in the 3D view; their risk rows and rings are outlined in ${color}.` };
+          shown: `The view moved to them; they glow ${color} in 3D and their risk rows and points are marked ${color}.` };
       },
     },
     {

@@ -432,7 +432,7 @@ function renderPins() {
     el.classList.toggle('on', p.id === selectedRow);
     const hl = engine.highlights.get(p.id);
     el.classList.toggle('hl', !!hl);
-    if (hl) el.style.setProperty('--hl', '#' + hl.getHexString());
+    if (hl) el.style.setProperty('--hl', '#' + hl.c.getHexString());
     if (el.dataset.hover) cardFor(p.id, p.x, p.y);
   }
   for (const [id, el] of pinEls) if (!seen.has(id)) { if (el.dataset.hover) card.hidden = true; el.remove(); pinEls.delete(id); }

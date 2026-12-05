@@ -111,7 +111,7 @@ export function createVoice({ instructions, tools, pageName, active = () => true
         type: 'realtime', instructions,
         tools: tools.map(({ name, description, parameters }) => ({ type: 'function', name, description, parameters })),
         tool_choice: 'auto',
-        audio: { input: { turn_detection: null, transcription: { model: 'gpt-4o-mini-transcribe' } } },
+        audio: { input: { turn_detection: null, transcription: { model: 'gpt-4o-mini-transcribe', language: 'en' } } },
       } });
       pc.onconnectionstatechange = () => { if (['failed', 'disconnected', 'closed'].includes(pc?.connectionState)) fail('The voice connection dropped. Press Retry voice.'); };
     })();
@@ -252,6 +252,7 @@ export const RULES = `How you work
 - Read numbers only from tool results. Never estimate or invent a value. If a tool says something is unavailable, say so.
 - Wait for each tool result, then reply in one or two short factual sentences. No filler, no lists read aloud unless asked.
 - Give units: millimetres, degrees Celsius, seconds, millilitres.
+- Always speak English, even when a transcript looks like another language, unless the user asks for another language.
 - This is a research and planning workspace. Patient-specific treatment decisions and clinical predictions are outside it; say so briefly if asked.`;
 
 /** Turn the camera about its target (degrees) and zoom (factor > 1 moves closer), over 0.6 s. */

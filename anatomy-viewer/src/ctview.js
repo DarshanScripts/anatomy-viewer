@@ -263,8 +263,24 @@ export class CTView {
     this.fly = { t0: performance.now(), fromT: this.controls.target.clone(), toT: target, fromP: this.camera.position.clone(), toP: target.clone().addScaledVector(dir, dist) };
   }
 
+  /** Voice "highlight the spleen": fade the rest, glide the camera to the organ and let it glow softly. null restores. */
+  spotlight(id) {
+    this.focus(id);
+    const m = id && this.meshes.get(id);
+    this._glow = m ? { id, t0: performance.now() } : null;
+    if (!m) return;
+    const bs = new THREE.Box3().setFromObject(m).getBoundingSphere(new THREE.Sphere()); // world space
+    // keep the viewing side (the CT slice stays behind the organ) and let the stomach go see-through so it cannot hide it
+    const st = this.meshes.get('stomach');
+    if (st && id !== 'stomach') { st.material.transparent = true; st.material.opacity = 0.28; st.material.depthWrite = false; }
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    const dist = Math.max(220, bs.radius * 5);
+    this.fly = { t0: performance.now(), fromT: this.controls.target.clone(), toT: bs.center.clone(), fromP: this.camera.position.clone(), toP: bs.center.clone().addScaledVector(dir, dist), dur: 1300 };
+  }
+
   /** Fade everything but `id` (and the stomach) to show where it lies; null restores. */
   focus(id) {
+    if (this._glow && this._glow.id !== id) this._glow = null;
     for (const [name, m] of this.meshes) {
       if (m.userData.kind === 'skin') continue;
       const keep = !id || name === id || name === 'stomach';
@@ -299,8 +315,14 @@ export class CTView {
       requestAnimationFrame(frame);
       if (this.paused || document.hidden) return;
       const now = performance.now();
+      if (this._glow) {
+        // fade in over 0.7 s, then breathe slowly
+        const g = this._glow, age = (now - g.t0) / 1000, mat = this.meshes.get(g.id)?.material;
+        const inK = Math.min(1, age / 0.7), e = inK * inK * (3 - 2 * inK);
+        if (mat?.emissive) mat.emissiveIntensity = e * (0.22 + 0.3 * (0.5 - 0.5 * Math.cos(age * Math.PI * 2 / 1.8)));
+      }
       if (this.fly) {
-        const k = Math.min(1, (now - this.fly.t0) / 900), e = 1 - Math.pow(1 - k, 3);
+        const k = Math.min(1, (now - this.fly.t0) / (this.fly.dur || 900)), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
         this.controls.target.lerpVectors(this.fly.fromT, this.fly.toT, e);
         this.camera.position.lerpVectors(this.fly.fromP, this.fly.toP, e);
         if (k >= 1) this.fly = null;

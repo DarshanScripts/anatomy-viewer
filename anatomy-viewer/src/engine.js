@@ -49,7 +49,8 @@ export class Engine {
     this.view = 'anatomy';
     this.structures = new Map();
     this.selected = null;
-    this.highlights = new Map(); // id -> THREE.Color, set by voice or the agent API
+    this.highlights = new Map(); // id -> { c: THREE.Color, t0 }, set by voice or the agent API
+    this.fading = new Map();     // highlights being cleared, fading out
     this.section = { plane: 'coronal', fraction: 0.5, flip: false };
     this.xraySettings = { contrast: 'barium', thorax: true, bones: true };
     this.display = { serosalNerves: true, plexus: false, seeThrough: false, labels: true };
@@ -383,11 +384,11 @@ export class Engine {
     this._tweenTo(p.t.clone().addScaledVector(p.dir.normalize(), p.dist), p.t, instant);
   }
 
-  _tweenTo(pos, target, instant) {
+  _tweenTo(pos, target, instant, dur = 1000) {
     if (instant || this.reducedMotion) {
       this.camera.position.copy(pos); this.controls.target.copy(target); this.controls.update(); this.tween = null; return;
     }
-    this.tween = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1: pos.clone(), t1: target.clone(), start: performance.now(), dur: 1000 };
+    this.tween = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1: pos.clone(), t1: target.clone(), start: performance.now(), dur };
   }
 
   focus(id) {
@@ -752,43 +753,77 @@ export class Engine {
     if (id === 'nerves') return 'Gastric nerve fibres';
     return this.structures.get(id)?.label ?? id;
   }
-  /** Tint organs in a colour and let them pulse gently, so a spoken "make the liver red" is visible at once. */
-  highlight(ids, color = '#e5322d') {
+  /** Tint organs in a colour with a soft breathing glow and glide the camera to them, so "highlight the liver" is seen at once. */
+  highlight(ids, color = '#e5322d', { focus = true } = {}) {
     const c = new THREE.Color(color);
     const done = [];
+    const now = performance.now();
     for (const id of ids) {
       const s = this.structures.get(id);
       if (!s) continue;
       if (!s.visible) this.setVisible(id, true);
-      for (const m of s.meshes) {
-        m.material.userData.baseColor ??= m.material.color.clone();
-        m.material.color.copy(m.material.userData.baseColor).lerp(c, 0.55);
-      }
-      this.highlights.set(id, c.clone());
+      for (const m of s.meshes) m.material.userData.baseColor ??= m.material.color.clone();
+      const prev = this.highlights.get(id) ?? this.fading.get(id);
+      this.fading.delete(id);
+      // a colour change keeps the glow going instead of starting it again
+      this.highlights.set(id, { c: c.clone(), from: prev ? prev.c.clone() : null, t0: prev ? now - 700 : now, tc: now });
       done.push(id);
     }
+    if (focus && done.length) this.focusOn(done);
     this.emit('highlight', this.highlightList());
     return done;
   }
   clearHighlights(ids = [...this.highlights.keys()]) {
+    const now = performance.now();
     for (const id of ids) {
-      if (!this.highlights.delete(id)) continue;
-      for (const m of this.structures.get(id)?.meshes ?? []) {
-        if (m.material.userData.baseColor) m.material.color.copy(m.material.userData.baseColor);
-        m.material.emissive?.set(id === this.selected ? '#2a1a10' : 0x000000);
-      }
+      const h = this.highlights.get(id);
+      if (!h) continue;
+      this.highlights.delete(id);
+      this.fading.set(id, { ...h, out: now });
     }
     this.emit('highlight', this.highlightList());
   }
-  highlightList() { return [...this.highlights].map(([id, c]) => ({ id, label: this._labelOf(id), color: '#' + c.getHexString() })); }
+  highlightList() { return [...this.highlights].map(([id, h]) => ({ id, label: this._labelOf(id), color: '#' + h.c.getHexString() })); }
+  /** Glide the camera so these structures fill the view, keeping the current viewing direction. */
+  focusOn(ids) {
+    if (this.view === 'inside') return;
+    const box = new THREE.Box3();
+    for (const id of ids) for (const m of this.structures.get(id)?.meshes ?? []) if (m.geometry && m.visible) box.expandByObject(m);
+    if (box.isEmpty()) return;
+    const c = box.getCenter(new THREE.Vector3());
+    const r = box.getSize(new THREE.Vector3()).length() / 2;
+    // look from the side facing away from the stomach, so the stomach never hides the organ
+    const cur = this.camera.position.clone().sub(this.controls.target).normalize();
+    const out = c.clone().sub(this.center ?? c);
+    const dir = out.length() > 5 ? out.normalize().multiplyScalar(0.8).addScaledVector(cur, 0.2).normalize() : cur;
+    const fit = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov) / 2) * 1.05;
+    this._tweenTo(c.clone().addScaledVector(dir, THREE.MathUtils.clamp(fit, 90, 700)), c, false, 1400);
+  }
   _pulseHighlights(now) {
-    if (!this.highlights.size) return;
-    const k = this.reducedMotion ? 0.4 : 0.3 + 0.2 * (0.5 + 0.5 * Math.sin(now / 1000 * 3.2));
-    for (const [id, c] of this.highlights) for (const m of this.structures.get(id)?.meshes ?? []) m.material.emissive?.copy(c).multiplyScalar(k);
+    if (!this.highlights.size && !this.fading.size) return;
+    const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    const tmp = new THREE.Color();
+    const paint = (id, h, amt, final) => {
+      const age = (now - h.t0) / 1000;
+      // colour change: blend from the old colour over 0.5 s
+      const col = h.from ? tmp.copy(h.from).lerp(h.c, ease(Math.min(1, (now - h.tc) / 500))) : tmp.copy(h.c);
+      const glow = this.reducedMotion ? 0.42 : 0.24 + 0.26 * (0.5 - 0.5 * Math.cos(age * Math.PI * 2 / 1.8));
+      for (const m of this.structures.get(id)?.meshes ?? []) {
+        const base = m.material.userData.baseColor;
+        if (base) m.material.color.copy(base).lerp(col, 0.55 * amt);
+        if (m.material.emissive) { if (final) m.material.emissive.set(id === this.selected ? '#2a1a10' : 0x000000); else m.material.emissive.copy(col).multiplyScalar(glow * amt); }
+      }
+    };
+    for (const [id, h] of this.highlights) paint(id, h, this.reducedMotion ? 1 : ease(Math.min(1, (now - h.t0) / 700)), false);
+    for (const [id, h] of this.fading) {
+      const k = this.reducedMotion ? 1 : Math.min(1, (now - h.out) / 600);
+      paint(id, h, 1 - ease(k), k >= 1);
+      if (k >= 1) this.fading.delete(id);
+    }
   }
   select(id, point) {
     if (this.selected && this.structures.has(this.selected)) {
-      if (!this.highlights.has(this.selected)) for (const m of this.structures.get(this.selected).meshes) { m.material.emissive?.set(0x000000); }
+      if (!this.highlights.has(this.selected) && !this.fading.has(this.selected)) for (const m of this.structures.get(this.selected).meshes) { m.material.emissive?.set(0x000000); }
     }
     this.selected = id;
     this.selPoint = point?.clone() ?? null;
@@ -833,7 +868,7 @@ export class Engine {
       this._pulseHighlights(now);
       if (this.tween) {
         const t = THREE.MathUtils.clamp((now - this.tween.start) / this.tween.dur, 0, 1);
-        const k = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
         this.camera.position.lerpVectors(this.tween.p0, this.tween.p1, k);
         this.controls.target.lerpVectors(this.tween.t0, this.tween.t1, k);
         if (t >= 1) this.tween = null;
