@@ -91,7 +91,7 @@ export function createVoice({ instructions, tools, pageName, active = () => true
       if (!res.ok) {
         clearTimeout(timer);
         const body = await res.json().catch(() => null);
-        throw new Error(body?.message || `The voice service returned ${res.status}.`);
+        throw new Error(body?.message || (res.status === 404 || res.status === 501 ? 'An older copy of the server is answering on this port. Restart it: close every serve.py window, then run python serve.py again (or start.bat).' : `The voice service returned ${res.status}.`));
       }
       await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
       await opened;
@@ -203,6 +203,7 @@ export function createVoice({ instructions, tools, pageName, active = () => true
 
   fetch('./api/health').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((h) => {
     if (!h) { setState('unavailable', 'Voice runs when the app is started with python serve.py on this computer.'); retry.hidden = true; }
+    else if (!h.voiceRoute) { setState('unavailable', 'An older copy of the server is answering on this port. Restart it: close every serve.py window, then run python serve.py again (or start.bat).'); }
     else if (h.voice === false) { setState('unavailable', 'Voice needs an OpenAI key: set OPENAI_API_KEY and restart serve.py.'); retry.hidden = true; }
   });
 

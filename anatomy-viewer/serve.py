@@ -16,6 +16,7 @@ import http.server
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -55,6 +56,17 @@ SESSION = {
 LOCAL_ORIGINS = ("http://localhost", "http://127.0.0.1", "http://[::1]")
 
 
+class Server(http.server.ThreadingHTTPServer):
+    # On Windows, SO_REUSEADDR lets a second server bind the same port while the first keeps answering,
+    # so a restarted serve.py would sit behind the old one. Take the port exclusively instead.
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
         super().__init__(*a, directory=ROOT, **k)
@@ -74,7 +86,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/api/health"):
-            return self._json(200, {"segment": CAN_SEGMENT, "voice": bool(OPENAI_KEY)})
+            return self._json(200, {"segment": CAN_SEGMENT, "voice": bool(OPENAI_KEY), "voiceRoute": True})
         return super().do_GET()
 
     def _err(self, status, code, message, retryable=False):
@@ -155,4 +167,10 @@ if __name__ == "__main__":
     print(f"CryoStudio on http://localhost:{PORT}")
     print(f"  segmentation {'on' if CAN_SEGMENT else 'off (pip install totalsegmentator)'}")
     print(f"  voice        {'on, ' + REALTIME_MODEL if OPENAI_KEY else 'off (set OPENAI_API_KEY or add it to .env)'}")
-    http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    try:
+        Server(("127.0.0.1", PORT), Handler).serve_forever()
+    except OSError as e:
+        print(f"\nPort {PORT} is already in use, most likely by an older serve.py that is still running ({e}).")
+        print("Close that window, or on Windows run:  netstat -ano | findstr :%d   then   taskkill /PID <number> /F" % PORT)
+        print("and start this again.")
+        sys.exit(1)
