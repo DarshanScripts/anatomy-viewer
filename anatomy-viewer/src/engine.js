@@ -49,6 +49,7 @@ export class Engine {
     this.view = 'anatomy';
     this.structures = new Map();
     this.selected = null;
+    this.highlights = new Map(); // id -> THREE.Color, set by voice or the agent API
     this.section = { plane: 'coronal', fraction: 0.5, flip: false };
     this.xraySettings = { contrast: 'barium', thorax: true, bones: true };
     this.display = { serosalNerves: true, plexus: false, seeThrough: false, labels: true };
@@ -751,9 +752,43 @@ export class Engine {
     if (id === 'nerves') return 'Gastric nerve fibres (illustrative)';
     return this.structures.get(id)?.label ?? id;
   }
+  /** Tint organs in a colour and let them pulse gently, so a spoken "make the liver red" is visible at once. */
+  highlight(ids, color = '#e5322d') {
+    const c = new THREE.Color(color);
+    const done = [];
+    for (const id of ids) {
+      const s = this.structures.get(id);
+      if (!s) continue;
+      if (!s.visible) this.setVisible(id, true);
+      for (const m of s.meshes) {
+        m.material.userData.baseColor ??= m.material.color.clone();
+        m.material.color.copy(m.material.userData.baseColor).lerp(c, 0.55);
+      }
+      this.highlights.set(id, c.clone());
+      done.push(id);
+    }
+    this.emit('highlight', this.highlightList());
+    return done;
+  }
+  clearHighlights(ids = [...this.highlights.keys()]) {
+    for (const id of ids) {
+      if (!this.highlights.delete(id)) continue;
+      for (const m of this.structures.get(id)?.meshes ?? []) {
+        if (m.material.userData.baseColor) m.material.color.copy(m.material.userData.baseColor);
+        m.material.emissive?.set(id === this.selected ? '#2a1a10' : 0x000000);
+      }
+    }
+    this.emit('highlight', this.highlightList());
+  }
+  highlightList() { return [...this.highlights].map(([id, c]) => ({ id, label: this._labelOf(id), color: '#' + c.getHexString() })); }
+  _pulseHighlights(now) {
+    if (!this.highlights.size) return;
+    const k = this.reducedMotion ? 0.4 : 0.3 + 0.2 * (0.5 + 0.5 * Math.sin(now / 1000 * 3.2));
+    for (const [id, c] of this.highlights) for (const m of this.structures.get(id)?.meshes ?? []) m.material.emissive?.copy(c).multiplyScalar(k);
+  }
   select(id, point) {
     if (this.selected && this.structures.has(this.selected)) {
-      for (const m of this.structures.get(this.selected).meshes) { m.material.emissive?.set(0x000000); }
+      if (!this.highlights.has(this.selected)) for (const m of this.structures.get(this.selected).meshes) { m.material.emissive?.set(0x000000); }
     }
     this.selected = id;
     this.selPoint = point?.clone() ?? null;
@@ -795,6 +830,7 @@ export class Engine {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       shared.uTime.value = now / 1000;
+      this._pulseHighlights(now);
       if (this.tween) {
         const t = THREE.MathUtils.clamp((now - this.tween.start) / this.tween.dur, 0, 1);
         const k = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;

@@ -6,6 +6,7 @@ import { levelOf } from './thermal.js';
  * now shows; risk answers come from the same rows as the panel and the rings.
  */
 const LEVEL = ['none', 'low', 'moderate', 'high', 'severe'];
+const HL = { red: '#e5322d', orange: '#f08a24', yellow: '#e8b923', green: '#2fa866', blue: '#2c6be0', purple: '#8e4fd6' };
 const LEVEL_OF_NAME = { low: 1, moderate: 2, high: 3, severe: 4 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const frames = (n = 3) => new Promise((r) => { const f = () => (--n ? requestAnimationFrame(f) : r()); requestAnimationFrame(f); });
@@ -197,6 +198,37 @@ export function simulationVoice(ui) {
       },
     },
     {
+      name: 'highlight_organs',
+      description: 'Highlight organs in a colour on the page: the organ is tinted and pulses in the 3D view, and its risk row and ring are outlined in that colour. Name organs, or pick a group from the current risk (at_risk = moderate or worse, high_risk, severe_risk). action clear removes highlights (all of them when no organs are named).',
+      parameters: obj({
+        organs: { type: 'array', items: s('Organ name.'), description: 'Organs to highlight or clear.' },
+        group: s('Instead of names: organs from the current risk table.', { enum: ['at_risk', 'high_risk', 'severe_risk'] }),
+        risk_type: s('Which risk the group uses; defaults to the open risk tab.', { enum: ['cold', 'pressure', 'both'] }),
+        color: s('Highlight colour, default red.', { enum: Object.keys(HL) }),
+        action: s('highlight (default) or clear.', { enum: ['highlight', 'clear'] }),
+      }),
+      run: async ({ organs: names = [], group, risk_type, color = 'red', action = 'highlight' } = {}) => {
+        const pick = [], missing = [];
+        for (const q of names) { const m = matchName(q, organs()); if (m) pick.push(m.id); else missing.push(q); }
+        if (group) {
+          const t = risk_type || (ui.getRiskMode() === 'off' ? 'both' : ui.getRiskMode());
+          const min = { at_risk: 2, high_risk: 3, severe_risk: 4 }[group];
+          for (const r of engine.riskRows ?? []) if (levelOf(scoreFor(r, t)) >= min) pick.push(r.id);
+          if (!pick.length && !names.length) return { ok: true, highlighted: [], message: `No organ is ${group.replace('_', ' ')} for ${t} right now${deployed() ? '' : '; the balloon is not deployed'}.` };
+        }
+        const label = (id) => organs().find((o) => o.id === id)?.label ?? id;
+        if (action === 'clear') {
+          engine.clearHighlights(pick.length ? pick : undefined);
+          return { ok: true, cleared: pick.length ? pick.map(label) : 'all', stillHighlighted: engine.highlightList().map((h) => h.label.replace(/ \/ .*/, '')) };
+        }
+        if (!pick.length) return { ok: false, code: 'NOT_FOUND', message: `No organ called ${missing.join(', ')}.` };
+        const done = engine.highlight([...new Set(pick)], HL[color]);
+        await frames(2);
+        return { ok: true, highlighted: done.map(label), color, notFound: missing,
+          shown: `Tinted ${color} and pulsing in the 3D view; their risk rows and rings are outlined in ${color}.` };
+      },
+    },
+    {
       ...CAMERA_TOOL,
       run: async ({ yaw_deg = 0, pitch_deg = 0, zoom = 1 } = {}) => { await moveCamera(engine.camera, engine.controls, { yawDeg: yaw_deg, pitchDeg: pitch_deg, zoom }); return { ok: true }; },
     },
@@ -226,6 +258,8 @@ Requests and tools
 - "Deploy the balloon" set_catheter deployed; "insert the catheter", "inflate the anchor", "seat it" use the matching stage. "Pause", "resume", "next step": control_playback.
 - "Go to three minutes": set_cooling_time 180.
 - "Turn left", "rotate around", "zoom in", "look from below": move_camera.
+- "Highlight the liver", "make the spleen red", "mark the high-risk organs", "show the pressure risks in red": highlight_organs (a group with risk_type for risk requests). "Remove the highlight": highlight_organs with action clear.
+- Risk colours on the page: yellow low, orange moderate, red high, dark red severe. Describe the page only from what tools return; never guess how something looks or say "if".
 - "Make the balloon bigger" set_balloon_size (ask nothing; go up by 10 percent from get_state if no number is given).
 - "Show the cutaway", "look inside at the fundus", "hide the liver", "reset the view" use the matching tool.
 - "Where are we?" or "summarise": get_state, then one or two sentences.

@@ -66,7 +66,8 @@ export class Report {
     const m = this.state.mode;
     risk.innerHTML = S.atRisk.slice(0, 6).map((r, i) => {
       const detail = m === 'cold' ? fmtT(r.coldestC) : m === 'pressure' ? (r.indentMm ? `pressed ${r.indentMm} mm` : r.pressure) : `${fmtT(r.coldestC)}, ${r.pressure.toLowerCase()} pressure`;
-      return `<button class="r-row${r.id === this.state.selected ? ' sel' : ''}" data-id="${esc(r.id)}" type="button" aria-pressed="${r.id === this.state.selected}"><span>${esc(r.label)}</span><em>${esc(r.level)}</em><small>${esc(detail)}, ${r.distanceMm} mm</small><svg data-i="${i}"></svg></button>`;
+      const hl = this.state.highlights?.find((h) => h.id === r.id);
+      return `<button class="r-row${r.id === this.state.selected ? ' sel' : ''}${hl ? ' hl' : ''}"${hl ? ` style="--hl:${hl.color}"` : ''} data-id="${esc(r.id)}" type="button" aria-pressed="${r.id === this.state.selected}"><span>${esc(r.label)}</span><em>${esc(r.level)}</em><small>${esc(detail)}, ${r.distanceMm} mm</small><svg data-i="${i}"></svg></button>`;
     }).join('');
     for (const el of risk.querySelectorAll('svg')) {
       const r = S.atRisk[Number(el.dataset.i)];

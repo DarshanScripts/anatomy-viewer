@@ -388,10 +388,11 @@ const ringSvg = (lv) => {
 // at most three rings, Moderate or worse, never on top of each other: the table and the panel list the rest
 function visiblePins() {
   const kept = [];
-  const all = engine.pinScreens().filter((p) => p.level >= 2 || p.id === selectedRow).sort((a, b) => b.level - a.level);
+  const must = (p) => p.id === selectedRow || engine.highlights.has(p.id);
+  const all = engine.pinScreens().filter((p) => p.level >= 2 || must(p)).sort((a, b) => must(b) - must(a) || b.level - a.level);
   for (const p of all) {
-    if (kept.length >= 3 && p.id !== selectedRow) continue;
-    if (kept.some((k) => Math.hypot(k.x - p.x, k.y - p.y) < 46) && p.id !== selectedRow) continue;
+    if (kept.length >= 3 && !must(p)) continue;
+    if (kept.some((k) => Math.hypot(k.x - p.x, k.y - p.y) < 46) && !must(p)) continue;
     kept.push(p);
   }
   return kept;
@@ -431,6 +432,9 @@ function renderPins() {
     el.style.transform = `translate(${p.x}px, ${p.y}px)`;
     el.setAttribute('aria-label', p.text);
     el.classList.toggle('on', p.id === selectedRow);
+    const hl = engine.highlights.get(p.id);
+    el.classList.toggle('hl', !!hl);
+    if (hl) el.style.setProperty('--hl', '#' + hl.getHexString());
     if (el.dataset.hover) cardFor(p.id, p.x, p.y);
   }
   for (const [id, el] of pinEls) if (!seen.has(id)) { if (el.dataset.hover) card.hidden = true; el.remove(); pinEls.delete(id); }
@@ -459,6 +463,7 @@ engine.on((type, data) => {
   if (type === 'device') { renderDevice(data); report.set({ device: data }); }
   if (type === 'cooling') { renderCooling(data); report.set({ cooling: data }); }
   if (type === 'risk') renderRisk(data);
+  if (type === 'highlight') { report.set({ highlights: data }); if (engine.riskRows) renderRisk({ rows: engine.riskRows, nerves: engine._nerveStats }); }
   if (type === 'section') renderSection(data);
   if (type === 'hover') {
     const t = $('#hover-tip');
@@ -482,6 +487,8 @@ window.cryoUI = {
   select: (id) => select(id),
   summary: () => report.summary(),
   rows: () => engine.riskRows ?? [],
+  highlight: (ids, color) => engine.highlight(ids, color),
+  clearHighlights: (ids) => engine.clearHighlights(ids),
 };
 
 // voice: the same actions, spoken (see voice-sim.js)
