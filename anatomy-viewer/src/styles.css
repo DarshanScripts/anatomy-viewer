@@ -267,16 +267,16 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
 .pin { position: absolute; left: 0; top: 0; width: 68px; height: 68px; margin: -34px 0 0 -34px; padding: 0; border: 0; border-radius: 50%; background: none; pointer-events: auto; cursor: pointer; }
 .pin svg { width: 68px; height: 68px; overflow: visible; display: block; }
 .pin { animation: fade .3s var(--ease) both; }
-.pin .ring { fill: color-mix(in srgb, var(--c) 8%, transparent); stroke: var(--c); stroke-width: 2; stroke-dasharray: 4 3; stroke-linecap: round; transform-origin: center; animation: march 14s linear infinite;
-  filter: drop-shadow(0 0 1.5px rgba(255,255,255,.9)); transition: stroke-width .15s; }
-.pin .core { fill: var(--c); }
-.pin:hover .ring, .pin:focus-visible .ring, .pin.on .ring { stroke-width: 2.8; fill: color-mix(in srgb, var(--c) 16%, transparent); }
+.pin .halo { fill: var(--c); opacity: 0; transform-origin: center; transition: opacity .2s var(--ease), transform .2s var(--ease); transform: scale(.6); }
+.pin .core { fill: var(--c); stroke: #fff; stroke-width: 2; transform-origin: center; transition: transform .15s var(--ease); filter: drop-shadow(0 1px 2px rgba(21, 20, 19, .35)); }
+.pin:hover .core, .pin:focus-visible .core, .pin.on .core { transform: scale(1.25); }
+.pin:hover .halo, .pin:focus-visible .halo, .pin.on .halo { opacity: .2; transform: scale(1); }
 .pin:focus-visible { outline: none; }
-.pin:focus-visible .ring { stroke: var(--ice); }
+.pin:focus-visible .core { stroke: var(--ice); }
 @keyframes march { to { transform: rotate(360deg); } }
 /* highlighted by voice: a solid ring in the chosen colour with a soft halo that breathes */
-.pin.hl .ring { stroke: var(--hl); stroke-width: 3; stroke-dasharray: none; fill: color-mix(in srgb, var(--hl) 18%, transparent); animation: none; }
-.pin.hl .core { fill: var(--hl); }
+.pin.hl .core { fill: var(--hl); transform: scale(1.3); }
+.pin.hl .halo { fill: var(--hl); opacity: .22; transform: scale(1); }
 .pin.hl svg { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hl) 55%, transparent)); animation: hl-breathe 1.9s ease-in-out infinite; }
 @keyframes hl-breathe { 50% { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--hl) 80%, transparent)); } }
 .risk-card { position: absolute; z-index: 6; width: 272px; padding: 12px 14px; border-radius: 14px; background: var(--paper); pointer-events: none;
@@ -312,7 +312,7 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
 .r-row.hl::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--hl); }
 .r-row.hl span { color: color-mix(in srgb, var(--hl) 75%, var(--ink, #151413)); }
 @media (prefers-reduced-motion: reduce) { .pin.hl svg { animation: none; } }
-.r-risk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.r-risk-head { display: flex; min-height: 0; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .r-risk-head h4 { margin: 0 !important; }
 .report .seg.sm button { padding: 0 8px; font-size: 12.5px; }
 .report .ramp { margin-bottom: 10px; }

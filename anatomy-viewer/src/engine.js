@@ -748,8 +748,8 @@ export class Engine {
     this.select(h ? h.object.userData.structure : null, h?.point);
   }
   _labelOf(id) {
-    if (id === 'device') return 'Cryocatheter (illustrative)';
-    if (id === 'nerves') return 'Gastric nerve fibres (illustrative)';
+    if (id === 'device') return 'Cryocatheter';
+    if (id === 'nerves') return 'Gastric nerve fibres';
     return this.structures.get(id)?.label ?? id;
   }
   /** Tint organs in a colour and let them pulse gently, so a spoken "make the liver red" is visible at once. */

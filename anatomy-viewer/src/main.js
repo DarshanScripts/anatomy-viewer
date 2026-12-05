@@ -381,10 +381,8 @@ $('#organ-list').addEventListener('change', (e) => { if (e.target.dataset.id) en
 const pinLayer = $('#pins');
 const pinEls = new Map();
 const card = $('#risk-card');
-const ringSvg = (lv) => {
-  const r = 9 + lv * 3;
-  return `<svg viewBox="-34 -34 68 68" aria-hidden="true"><circle class="ring" r="${r}"/><circle class="core" r="2.5"/></svg>`;
-};
+// a solid point in the risk colour (no ring), a little larger for higher risk
+const ringSvg = (lv) => `<svg viewBox="-34 -34 68 68" aria-hidden="true"><circle class="halo" r="${11 + lv}"/><circle class="core" r="${4.5 + lv * 0.6}"/></svg>`;
 // at most three rings, Moderate or worse, never on top of each other: the table and the panel list the rest
 function visiblePins() {
   const kept = [];

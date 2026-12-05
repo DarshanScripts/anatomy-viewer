@@ -47,15 +47,14 @@
 
   <main class="hero">
     <div class="copy">
-      <h1 id="hero-title" class="enter" style="--i:0">Plan gastric cryoablation on the patient’s own&nbsp;CT</h1>
-      <p class="lede enter" style="--i:1">Upload an abdominal CT. Its organs are segmented, the stomach is found, and you see what lies within reach of a balloon cooled to −40&nbsp;°C.</p>
+      <h1 id="hero-title" class="enter" style="--i:0">Plan the freeze on the patient’s own&nbsp;CT</h1>
+      <p class="lede enter" style="--i:1">Upload an abdominal CT to see which organs a −40&nbsp;°C balloon&nbsp;reaches.</p>
       <div class="actions enter" style="--i:2">
         <label class="btn primary" id="btn-upload" tabindex="0">
           <svg><use href="#i-up"/></svg>Upload CT scan
           <input type="file" id="ct-input" accept=".nii,.gz,application/gzip" hidden>
         </label>
       </div>
-      <p class="hint enter" style="--i:3" id="hint">NIfTI, .nii or .nii.gz. The file is read in this browser and never uploaded.</p>
       <div class="status" id="status" role="status" aria-live="polite" hidden>
         <ol id="status-steps"></ol>
         <p class="err" id="status-err" hidden></p>
