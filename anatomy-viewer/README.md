@@ -4,7 +4,7 @@ Gastric cryoablation planning from a patient's CT. Three pages, all static files
 
 | Page | What it does |
 |---|---|
-| `index.html` (home) | A muscular body (436 BodyParts3D muscles) drawn as drifting red and blue particles, an obese outline (MakeHuman) as ink strokes, the stomach seen through the body, turning slowly. A leader line runs from the stomach to an inset where a catheter comes down the oesophagus and a balloon inflates in the fundus and cools to −40 °C. **Upload CT scan** or **Open Abdominal CT 001**. |
+| `index.html` (home) | A muscular body (436 BodyParts3D muscles) drawn as drifting red and blue particles, an obese outline (MakeHuman) as ink strokes, the stomach seen through the body, turning slowly. A leader line runs from the stomach to an inset where a catheter comes down the oesophagus and a balloon inflates in the fundus and cools to −40 °C. **Upload CT scan** (or drop a .nii.gz anywhere on the page). |
 | `index.html#case=<id>` (CT case) | The anatomy segmented from that CT: 21 structures, the body outline from the same scan, and the scan itself as a coronal, axial or sagittal slice sampled from a 3D texture, with everything in front of it clipped away. Lists the stomach's neighbours by shortest distance and the fat at L3. |
 | `simulation.html` | The balloon simulation (atlas stomach, catheter stages, freeze front, organ risk). Opened from a case with `?case=<id>`. |
 

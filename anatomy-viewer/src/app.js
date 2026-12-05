@@ -82,7 +82,7 @@ async function openReference() {
   step('match', 'ok', 'Abdominal CT 001');
   return openCase(RECENT, true, true);
 }
-function busy(on) { for (const b of [$('#btn-upload'), $('#btn-open-case')]) b.setAttribute('aria-busy', String(on)); }
+function busy(on) { $('#btn-upload').setAttribute('aria-busy', String(on)); }
 
 async function sha256(buf) {
   if (!crypto?.subtle) return null;
@@ -132,13 +132,6 @@ async function handleFile(file) {
 
 $('#ct-input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) handleFile(f); });
 $('#btn-upload').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#ct-input').click(); } });
-$('#btn-open-case').addEventListener('click', async () => {
-  busy(true);
-  const blob = await fetch('./assets/ct/abdominal-ct-001.nii.gz').then((r) => (r.ok ? r.blob() : null)).catch(() => null);
-  if (blob) return handleFile(new File([blob], 'abdominal-ct-001.nii.gz'));
-  // where the scan file itself is not hosted, open the case already segmented from it
-  openReference();
-});
 // drop a file anywhere on the home page
 addEventListener('dragover', (e) => { if (!$('#home').hidden) e.preventDefault(); });
 addEventListener('drop', (e) => { if ($('#home').hidden) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
