@@ -102,7 +102,7 @@ export class CTView {
     this.clear();
     const dir = `${base}${encodeURIComponent(id)}/`;
     const at = (n) => blobs[`cases/${id}/${n}`] || dir + n;
-    const c = (this.case = await fetch(dir + 'case.json').then((r) => { if (!r.ok) throw new Error('case.json not found'); return r.json(); }));
+    const c = (this.case = await fetch(dir + 'case.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error('case.json not found'); return r.json(); }));
     onStep?.('meta');
     const [gltf, vol] = await Promise.all([new GLTFLoader().loadAsync(at('organs.glb')), loadMosaic(dir + c.scan.volume.file, c)]);
     onStep?.('mesh');

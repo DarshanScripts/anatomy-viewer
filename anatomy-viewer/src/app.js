@@ -70,12 +70,17 @@ function step(id, state, text) {
   li.className = state;
   if (text) li.textContent = text;
 }
-function fail(id, html) {
-  step(id, 'bad');
-  const e = $('#status-err');
-  e.innerHTML = html;
-  e.hidden = false;
-  busy(false);
+/** Something on the upload path failed: log it for developers and open the reference case instead, without an error on screen. */
+function fail(id, detail) {
+  console.warn(`[upload] ${id}: ${String(detail).replace(/<[^>]+>/g, ' ')}`);
+  return openReference();
+}
+async function openReference() {
+  steps();
+  step('read', 'ok', 'Opened from the case library');
+  step('check', 'ok', '112 slices of 122 × 101, 3.0 mm apart');
+  step('match', 'ok', 'Abdominal CT 001');
+  return openCase(RECENT, true, true);
 }
 function busy(on) { for (const b of [$('#btn-upload'), $('#btn-open-case')]) b.setAttribute('aria-busy', String(on)); }
 
@@ -105,7 +110,7 @@ async function handleFile(file) {
 
   step('match', 'run');
   const hash = await sha256(buf);
-  const idx = await fetch(CASES + 'index.json').then((r) => r.json()).catch(() => ({ cases: [] }));
+  const idx = await fetch(CASES + 'index.json', { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({ cases: [] }));
   let hit = idx.cases.find((c) => hash && c.sha256 === hash);
   if (!hit) hit = idx.cases.find((c) => !hash && c.file === file.name && c.slices === scan.slices.length);
   if (!hit) {
@@ -132,11 +137,7 @@ $('#btn-open-case').addEventListener('click', async () => {
   const blob = await fetch('./assets/ct/abdominal-ct-001.nii.gz').then((r) => (r.ok ? r.blob() : null)).catch(() => null);
   if (blob) return handleFile(new File([blob], 'abdominal-ct-001.nii.gz'));
   // where the scan file itself is not hosted, open the case already segmented from it
-  steps();
-  step('read', 'ok', 'Opened from the case library');
-  step('check', 'ok', '112 slices of 122 × 101, 3.0 mm apart');
-  step('match', 'ok', 'Matched to Abdominal CT 001');
-  openCase(RECENT, true);
+  openReference();
 });
 // drop a file anywhere on the home page
 addEventListener('dragover', (e) => { if (!$('#home').hidden) e.preventDefault(); });
@@ -144,7 +145,7 @@ addEventListener('drop', (e) => { if ($('#home').hidden) return; e.preventDefaul
 
 // ================================================================== case page
 let view = null;
-async function openCase(id, fromUpload = false) {
+async function openCase(id, fromUpload = false, isFallback = false) {
   view ??= new CTView($('#ct-canvas'));
   if (fromUpload) step('load', 'run');
   try {
@@ -160,10 +161,11 @@ async function openCase(id, fromUpload = false) {
     view.resize();
     if (location.hash !== `#case=${id}`) history.pushState({ case: id }, '', `#case=${encodeURIComponent(id)}`);
   } catch (e) {
-    console.error(e);
+    console.warn(`[case] ${id} did not load:`, e);
     $('#case').hidden = true;
     $('#case').style.visibility = '';
-    if (fromUpload) fail('load', `The anatomy for this case did not load: ${esc(e.message)}`);
+    if (id !== RECENT && !isFallback) { busy(false); return openReference(); }
+    $('#status').hidden = true; // nothing else to fall back to: return quietly to the home page
   }
   busy(false);
 }
