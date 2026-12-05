@@ -4,7 +4,7 @@ Gastric cryoablation planning from a patient's CT. Three pages, all static files
 
 | Page | What it does |
 |---|---|
-| `index.html` (home) | A muscular body (436 BodyParts3D muscles) drawn as drifting red and blue particles, an obese outline (MakeHuman) as ink strokes, the stomach seen through the body, turning slowly. A leader line runs from the stomach to an inset where a catheter comes down the oesophagus and a balloon inflates in the fundus and cools to −40 °C. **Upload CT scan** or **Open the demo CT**. |
+| `index.html` (home) | A muscular body (436 BodyParts3D muscles) drawn as drifting red and blue particles, an obese outline (MakeHuman) as ink strokes, the stomach seen through the body, turning slowly. A leader line runs from the stomach to an inset where a catheter comes down the oesophagus and a balloon inflates in the fundus and cools to −40 °C. **Upload CT scan** or **Open Abdominal CT 001**. |
 | `index.html#case=<id>` (CT case) | The anatomy segmented from that CT: 21 structures, the body outline from the same scan, and the scan itself as a coronal, axial or sagittal slice sampled from a 3D texture, with everything in front of it clipped away. Lists the stomach's neighbours by shortest distance and the fat at L3. |
 | `simulation.html` | The balloon simulation (atlas stomach, catheter stages, freeze front, organ risk). Opened from a case with `?case=<id>`. |
 
@@ -38,7 +38,7 @@ outline from the CT's own air boundary, and writes `assets/cases/<id>/`:
 
 `assets/cases/index.json` lists every case with its file hash; an upload is hashed in the browser (SHA-256) and matched against it.
 
-**The demo CT** (`assets/ct/demo-abdomen-ct.nii.gz`) is TotalSegmentator's example abdominal CT (122 × 101 × 112, 3 mm),
+**Case `ct-001`** (`assets/ct/abdominal-ct-001.nii.gz`, case data in `assets/cases/ct-001/`) is TotalSegmentator's example abdominal CT (122 × 101 × 112, 3 mm),
 segmented with TotalSegmentator 2 `--fast`. It covers T11 to the hips, so only the lower part of the stomach is in the
 scan; the fundus, where the balloon sits, is above its top slice. A scan of the whole upper abdomen gives the full stomach.
 

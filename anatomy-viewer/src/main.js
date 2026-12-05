@@ -45,18 +45,18 @@ async function show(name) {
 for (const b of $$('[data-to]')) b.addEventListener('click', () => show(b.dataset.to));
 
 // ================================================================== cases
-const DEMO = { id: 'demo', name: 'Demo patient', sex: 'male', age: 46, height: 166, weight: 110, ct: null, demo: true };
+const CASE_001 = { id: 'ct-001', name: 'Abdominal CT 001', sex: 'male', age: 46, height: 166, weight: 110, ct: null, library: true };
 const scans = new Map();
 let cases = [];
 try { cases = JSON.parse(localStorage.getItem('cryostudio.cases') || '[]'); } catch { cases = []; }
 const save = () => { try { localStorage.setItem('cryostudio.cases', JSON.stringify(cases)); } catch { /* private mode */ } };
-const caseById = (id) => (id === 'demo' ? DEMO : cases.find((x) => x.id === id));
+const caseById = (id) => (id === CASE_001.id ? CASE_001 : cases.find((x) => x.id === id));
 
 function renderCases() {
-  const all = [...cases].reverse().concat(DEMO);
+  const all = [...cases].reverse().concat(CASE_001);
   $('#case-count').textContent = String(all.length);
   $('#case-list').innerHTML = all.map((c, k) => {
-    const sub = [`${sexLabel(c.sex)}, ${c.age}`, c.ct ? 'CT attached' : c.demo ? 'Sample' : 'No CT'].join(' · ');
+    const sub = [`${sexLabel(c.sex)}, ${c.age}`, c.ct || c.library ? 'CT attached' : 'No CT'].join(' · ');
     return `<button class="case rise" style="--i:${k + 2}" data-id="${esc(c.id)}"><span class="av">${esc(initials(c.name))}</span>
       <span><b>${esc(c.name)}</b><small>${esc(sub)}</small></span><span class="bmi-n">BMI ${bmiOf(c.height, c.weight).toFixed(1)}</span>
       <svg><use href="#i-chev"/></svg></button>`;
@@ -64,7 +64,7 @@ function renderCases() {
 }
 $('#case-list').addEventListener('click', (e) => { const c = caseById(e.target.closest('.case')?.dataset.id); if (c) openCase(c); });
 $('#case-list').addEventListener('pointerover', (e) => { const c = caseById(e.target.closest('.case')?.dataset.id); if (c) showFigure(c); });
-$('#case-list').addEventListener('pointerleave', () => { if (pane === 'cases') showFigure(DEMO); });
+$('#case-list').addEventListener('pointerleave', () => { if (pane === 'cases') showFigure(CASE_001); });
 
 // ================================================================== figure on the right
 function showFigure(p) {
@@ -83,13 +83,13 @@ home.onFrame = () => {
   if (on) callout.style.transform = `translate(${p.x}px, ${p.y}px)`;
 };
 renderCases();
-showFigure(DEMO);
-// open the workspace at once, for the CT case in ?case=<id> (the demo case by default)
-const fromCase = new URLSearchParams(location.search).get('case') || 'demo';
+showFigure(CASE_001);
+// open the workspace at once, for the CT case in ?case=<id> (the most recent case by default)
+const fromCase = new URLSearchParams(location.search).get('case') || 'ct-001';
 const back = `./#case=${encodeURIComponent(fromCase)}`;
 const report = new Report($('#report'));
 fetch(`./assets/cases/${encodeURIComponent(fromCase)}/case.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((c) => {
-  const p = { ...DEMO, id: `ct-${fromCase}`, name: c?.name || DEMO.name, demo: true };
+  const p = { ...CASE_001, id: fromCase, name: c?.name || CASE_001.name, library: true };
   openCase(p, true);
   // height and weight are not in a CT: show what the scan does say
   $('.bmi-chip').hidden = true;
@@ -100,7 +100,7 @@ fetch(`./assets/cases/${encodeURIComponent(fromCase)}/case.json`).then((r) => (r
   }
 });
 
-$('#btn-demo').addEventListener('click', () => openCase(DEMO));
+$('#btn-open-case').addEventListener('click', () => openCase(CASE_001));
 $('#btn-new').addEventListener('click', () => openNew());
 $('#btn-cases').addEventListener('click', () => (pane === 'work' ? goHome('cases') : show(pane === 'cases' ? 'home' : 'cases')));
 $('#logo').addEventListener('click', () => { location.href = './'; });
@@ -126,7 +126,7 @@ async function openNew(at = 0) {
   if (at === 0) setTimeout(() => form.name.focus({ preventScroll: true }), 450);
 }
 function resetDraft() { form.reset(); sexSeg.set('male'); draft.scan = null; showFile(null); $('#ct-err').hidden = true; }
-$('#nc-back').addEventListener('click', () => (step > 0 ? setStep(step - 1) : (show('home'), showFigure(DEMO))));
+$('#nc-back').addEventListener('click', () => (step > 0 ? setStep(step - 1) : (show('home'), showFigure(CASE_001))));
 function setStep(i, silent = false) {
   step = i;
   for (const s of $$('.step', form)) s.hidden = Number(s.dataset.step) !== i;
@@ -240,7 +240,7 @@ async function goHome(to = 'home') {
   engine.paused = true;
   home.reset();
   home.paused = false;
-  showFigure(DEMO);
+  showFigure(CASE_001);
   $('#btn-reset').hidden = true;
   $('#s-hint').textContent = 'Drag to turn';
   $('#foot-b').textContent = 'BodyParts3D atlas, MakeHuman body';

@@ -40,7 +40,6 @@
   <header class="top" data-enter>
     <a class="brand" href="./" aria-label="CryoStudio home"><svg><use href="#mark"/></svg>CryoStudio</a>
     <nav class="nav">
-      <a class="link" href="./assets/ct/demo-abdomen-ct.nii.gz" download><svg><use href="#i-dl"/></svg>Demo CT file</a>
       <a class="link" href="./simulation.html">Balloon simulation</a>
     </nav>
   </header>
@@ -54,7 +53,7 @@
           <svg><use href="#i-up"/></svg>Upload CT scan
           <input type="file" id="ct-input" accept=".nii,.gz,application/gzip" hidden>
         </label>
-        <button class="btn ghost" id="btn-demo" type="button">Open the demo CT</button>
+        <button class="btn ghost" id="btn-open-case" type="button">Open Abdominal CT 001</button>
       </div>
       <p class="hint enter" style="--i:3" id="hint">NIfTI, .nii or .nii.gz. The file is read in this browser and never uploaded.</p>
       <div class="status" id="status" role="status" aria-live="polite" hidden>
@@ -64,14 +63,14 @@
     </div>
 
     <dl class="facts enter" style="--i:4" id="facts">
-      <div><dt>Structures in the demo CT</dt><dd id="f-structs">21</dd></div>
+      <div><dt>Structures segmented</dt><dd id="f-structs">21</dd></div>
       <div><dt>Stomach volume</dt><dd id="f-stomach">131 mL</dd></div>
       <div><dt>Waist at L3</dt><dd id="f-waist">116 cm</dd></div>
     </dl>
 
   </main>
 
-  <p class="credit">Muscles and organs: BodyParts3D, © DBCLS, CC BY-SA 2.1 JP. Body outline: MakeHuman, CC0. Demo CT and segmentation: TotalSegmentator, Apache 2.0.</p>
+  <p class="credit">Muscles and organs: BodyParts3D, © DBCLS, CC BY-SA 2.1 JP. Body outline: MakeHuman, CC0. Segmentation: TotalSegmentator, Apache 2.0.</p>
 </div>
 
 <!-- ============================================================ CT CASE -->
@@ -81,7 +80,7 @@
       <button class="back" id="btn-back" type="button"><svg><use href="#i-back"/></svg>Home</button>
       <a class="brand sm" href="./" aria-label="CryoStudio home"><svg><use href="#mark"/></svg></a>
     </div>
-    <h2 id="c-name">Demo abdominal CT</h2>
+    <h2 id="c-name">Abdominal CT 001</h2>
     <p class="meta" id="c-meta">112 slices, 3 mm, 336 mm</p>
 
     <section class="block">
@@ -109,7 +108,7 @@
     </details>
 
     <div class="rail-end">
-      <a class="btn primary wide" id="c-sim" href="./simulation.html?case=demo">Simulate the balloon<svg><use href="#i-next"/></svg></a>
+      <a class="btn primary wide" id="c-sim" href="./simulation.html?case=ct-001">Simulate the balloon<svg><use href="#i-next"/></svg></a>
       <p class="hint">Segmented with TotalSegmentator. For research and planning only.</p>
     </div>
   </aside>

@@ -1,6 +1,6 @@
 """Turn one abdominal CT into a CryoStudio case: segmented organs, body outline, fat measures, slice volume.
 
-  python tools/ct_to_case.py --ct scan.nii.gz [--seg seg.nii.gz] --id demo --name "Demo CT"
+  python tools/ct_to_case.py --ct scan.nii.gz [--seg seg.nii.gz] --id ct-001 --name "Abdominal CT 001"
 
 Without --seg the organs are segmented with TotalSegmentator (pip install totalsegmentator; runs on the
 CPU with --fast). Reads NIfTI with nibabel, meshes with scikit-image marching cubes, writes into

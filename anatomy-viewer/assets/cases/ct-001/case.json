@@ -1,9 +1,9 @@
 {
- "id": "demo",
- "name": "Demo abdominal CT",
+ "id": "ct-001",
+ "name": "Abdominal CT 001",
  "created": "2026-12-04",
  "file": {
-  "name": "demo-abdomen-ct.nii.gz",
+  "name": "abdominal-ct-001.nii.gz",
   "sha256": "dbd3ae6d614d1d7ef3a46925c30c70038ed52da6b37fdd6afdc7b9b71387e3e1",
   "bytes": 2206612
  },

@@ -48,11 +48,9 @@ landing.onScope = ({ temp, phase, frozen }) => {
   $('#scope-meter').style.transform = `scaleX(${frozen.toFixed(3)})`;
 };
 
-// the demo NIfTI is in the repository but not on every host
-fetch('./assets/ct/demo-abdomen-ct.nii.gz', { method: 'HEAD' }).then((r) => { if (!r.ok) $('a[download]').hidden = true; }).catch(() => { $('a[download]').hidden = true; });
-
-// facts on the first screen come from the demo case itself
-fetch(CASES + 'demo/case.json').then((r) => r.json()).then((c) => {
+// facts on the first screen come from the most recent case
+const RECENT = 'ct-001';
+fetch(CASES + `${RECENT}/case.json`).then((r) => r.json()).then((c) => {
   $('#f-structs').textContent = String(c.structures.length);
   $('#f-stomach').textContent = `${Math.round(c.stomach.volumeMl)} mL`;
   if (c.fat) $('#f-waist').textContent = `${Math.round(c.fat.waistCm)} cm`;
@@ -78,7 +76,7 @@ function fail(id, html) {
   e.hidden = false;
   busy(false);
 }
-function busy(on) { for (const b of [$('#btn-upload'), $('#btn-demo')]) b.setAttribute('aria-busy', String(on)); }
+function busy(on) { for (const b of [$('#btn-upload'), $('#btn-open-case')]) b.setAttribute('aria-busy', String(on)); }
 
 async function sha256(buf) {
   if (!crypto?.subtle) return null;
@@ -128,16 +126,16 @@ async function handleFile(file) {
 
 $('#ct-input').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) handleFile(f); });
 $('#btn-upload').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#ct-input').click(); } });
-$('#btn-demo').addEventListener('click', async () => {
+$('#btn-open-case').addEventListener('click', async () => {
   busy(true);
-  const blob = await fetch('./assets/ct/demo-abdomen-ct.nii.gz').then((r) => (r.ok ? r.blob() : null)).catch(() => null);
-  if (blob) return handleFile(new File([blob], 'demo-abdomen-ct.nii.gz'));
-  // where the NIfTI is not hosted, open the demo case that was segmented from it
+  const blob = await fetch('./assets/ct/abdominal-ct-001.nii.gz').then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+  if (blob) return handleFile(new File([blob], 'abdominal-ct-001.nii.gz'));
+  // where the scan file itself is not hosted, open the case already segmented from it
   steps();
-  step('read', 'ok', 'Demo CT, segmented ahead of time');
+  step('read', 'ok', 'Opened from the case library');
   step('check', 'ok', '112 slices of 122 × 101, 3.0 mm apart');
-  step('match', 'ok', 'Matched to Demo abdominal CT');
-  openCase('demo', true);
+  step('match', 'ok', 'Matched to Abdominal CT 001');
+  openCase(RECENT, true);
 });
 // drop a file anywhere on the home page
 addEventListener('dragover', (e) => { if (!$('#home').hidden) e.preventDefault(); });
@@ -239,7 +237,7 @@ const hookTip = () => {
     tip.style.left = `${h.x + 14}px`; tip.style.top = `${h.y + 12}px`;
   };
 };
-// deep link: #case=demo opens the case page directly
+// deep link: #case=<id> opens the case page directly
 const deep = location.hash.match(/case=([\w-]+)/);
 if (deep) openCase(deep[1]);
 new MutationObserver(hookTip).observe($('#case'), { attributes: true, attributeFilter: ['hidden'] });

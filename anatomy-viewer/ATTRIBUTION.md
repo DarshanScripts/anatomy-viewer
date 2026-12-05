@@ -45,7 +45,7 @@ temperature estimate or injury prediction, and it does not drive the animation.
 
 ## CT and segmentation
 
-- Demo CT `assets/ct/demo-abdomen-ct.nii.gz`: the example CT from the TotalSegmentator repository
+- CT `assets/ct/abdominal-ct-001.nii.gz` (case ct-001): the example CT from the TotalSegmentator repository
   (https://github.com/wasserth/TotalSegmentator, Apache 2.0; TotalSegmentator dataset, CC BY 4.0).
 - Segmentation: TotalSegmentator 2 (Wasserthal et al., Radiology: Artificial Intelligence 2023), `total` task, `--fast`.
 - Muscles on the home page: BodyParts3D 3.0, © The Database Center for Life Science, CC BY-SA 2.1 JP, via
