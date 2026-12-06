@@ -22,6 +22,10 @@ From the case, select **Simulate the balloon**, choose **Cutaway**, and select *
 
 At 180 seconds in the example above, the model places the liver 4.4 mm from the balloon equator. That distance belongs to the atlas. The CT viewer measures from the stomach wall in the selected scan. Cooling and pressure estimates are illustrative and have no clinical validation.
 
+Select **Inside**, then **Cardia**, to see the deployed balloon and the surrounding stomach wall from within the atlas.
+
+![Inside view from the cardia at 180 seconds, showing the catheter entering the blue balloon and folds of the stomach wall around it.](docs/screenshots/balloon-inside.png)
+
 *Atlas renders use BodyParts3D, © The Database Center for Life Science, under [CC BY-SA 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en).*
 
 ## Run locally
