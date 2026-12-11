@@ -33,8 +33,8 @@ Select **Inside**, then **Cardia**, to see the deployed balloon and the surround
 The bundled case needs Python 3.10 or later and a WebGL 2 browser such as Chrome or Edge. It runs without an API key or additional Python packages.
 
 ```bash
-git clone https://github.com/DarshanScripts/anatomy-viewer.git
-cd anatomy-viewer/anatomy-viewer
+git clone https://github.com/DarshanScripts/cryostudio.git
+cd cryostudio/anatomy-viewer
 python serve.py
 ```
 
